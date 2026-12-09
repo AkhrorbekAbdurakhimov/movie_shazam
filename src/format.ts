@@ -1,4 +1,5 @@
 import { config } from "./config.js";
+import type { CachedAnswer } from "./services/answer-cache.js";
 import type { MovieDetails, MediaReference, TVEpisodeReference } from "./services/tmdb.js";
 import type { SubtitleMatch } from "./services/subtitle-match.js";
 import type { WebMatch } from "./services/web-match.js";
@@ -28,8 +29,20 @@ export function formatWebAttribution(match: WebMatch): string {
     `\n\nFound on ${escapeHtml(match.hosts.slice(0, 3).join(", "))}: “${escapeHtml(match.line)}”` + episodeLines(match.reference);
 }
 
-export function formatSubtitleAttribution(match: SubtitleMatch): string {
+export function formatSubtitleAttribution(match: Pick<SubtitleMatch, "matchedQuotes">): string {
   return "📖 Dialogue text matches locally indexed subtitles. The scene has not been independently verified.\n\nMatched line: “" + escapeHtml((match.matchedQuotes[0] ?? "").slice(0, 180)) + "”";
+}
+
+/** A link answered before: the original reply's source wording, under a label saying so. */
+export function formatCachedAnswer(answer: CachedAnswer, movie: MovieDetails, link: string): string {
+  const label = "♻️ Found earlier for this link.\n";
+  const card = formatMovie(movie, 1);
+  switch (answer.source) {
+    case "caption": return `${label}${formatCaptionAttribution(answer.reference)}\n\n${card}\n\n<a href="${link}">Original post</a>`;
+    case "web": return `${label}${formatWebAttribution(answer)}\n\n${card}`;
+    case "subtitle": return `${label}${formatSubtitleAttribution(answer)}\n\n${card}`;
+    case "vision": return `${label}🎞️ AI models recognized this title from the clip's frames.\n\n${card}${formatAlternatives(answer.alternatives)}`;
+  }
 }
 
 function runtime(minutes?: number): string | null {

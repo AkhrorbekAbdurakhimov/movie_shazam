@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { balanceFooter } from "./pricing.js";
 
 /** Where a delivered answer came from; misses and errors are never charged. */
-export type AnswerSource = "confirmed" | "caption" | "web" | "subtitle" | "vision";
+export type AnswerSource = "confirmed" | "cached" | "caption" | "web" | "subtitle" | "vision";
 export type ChargeKind = "free" | "credit" | "unlimited";
 export interface Allowance { freeLeft: number; credits: number; unlimited: boolean }
 export interface Charge extends Allowance { searchId: number; userId: number; kind: ChargeKind }
@@ -144,9 +144,14 @@ export class Ledger {
   }
 }
 
-export function openLedger(file: string, freeSearches: number, admins: ReadonlySet<number>): Ledger {
+/** Open the SQLite file shared by the ledger and the answer cache, creating its folder if needed. */
+export function openDatabase(file: string): DatabaseSync {
   if (file !== ":memory:") mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
-  return new Ledger(new DatabaseSync(file), freeSearches, admins);
+  return new DatabaseSync(file);
+}
+
+export function openLedger(file: string, freeSearches: number, admins: ReadonlySet<number>): Ledger {
+  return new Ledger(openDatabase(file), freeSearches, admins);
 }
 
 /** Charge for an answer, deliver it with the new balance, and give the search back if delivery fails. */

@@ -1,6 +1,6 @@
 import { Bot, InputFile, type Context } from "grammy";
 import { config } from "./config.js";
-import { formatAlternatives, formatCaptionAttribution, formatMovie, formatSubtitleAttribution, formatWebAttribution } from "./format.js";
+import { formatAlternatives, formatCachedAnswer, formatCaptionAttribution, formatMovie, formatSubtitleAttribution, formatWebAttribution } from "./format.js";
 import { checkRateLimit } from "./ratelimit.js";
 import { IdentificationError, identifyFromFrames, type FrameImage } from "./services/identify.js";
 import { findMedia, getMedia, posterUrl } from "./services/tmdb.js";
@@ -11,12 +11,15 @@ import { downloadTelegram, imageDocumentType, prepareVideo, MAX_IMAGE_BYTES, MAX
 import { extractLocalEvidence, evidencePrompt } from "./services/local-evidence.js";
 import { findSubtitleMatch } from "./services/subtitle-match.js";
 import { webSearch } from "./services/web-match.js";
-import { deliverAnswer, openLedger, type AnswerSource } from "./services/ledger.js";
+import { deliverAnswer, Ledger, openDatabase, type AnswerSource } from "./services/ledger.js";
+import { AnswerCache, type CachedAnswer } from "./services/answer-cache.js";
 import { paywallText } from "./services/pricing.js";
 import { packKeyboard, registerPayments } from "./payments.js";
 
 export const bot = new Bot(config.telegramToken);
-export const ledger = openLedger(config.databasePath, config.freeSearches, config.adminUserIds);
+const database = openDatabase(config.databasePath);
+export const ledger = new Ledger(database, config.freeSearches, config.adminUserIds);
+export const answerCache = new AnswerCache(database, config.answerCacheDays);
 
 const WELCOME = `🎬 <b>Movie Shazam</b>
 
@@ -85,12 +88,24 @@ async function processMedia(ctx: Context): Promise<void> {
     status = await ctx.reply(image ? "🔍 Looking at that frame…" : "🎞️ Downloading the clip and checking several frames…");
     const statusId = status.message_id;
     // Only a delivered answer uses a search; if delivery fails, the search is given back.
-    const answer = (source: AnswerSource, send: (footer: string) => Promise<unknown>) => deliverAnswer(ledger, userId, source, send);
+    // A delivered answer is then shared with later senders of the same link.
+    const answer = async (source: AnswerSource, send: (footer: string) => Promise<unknown>, shared?: CachedAnswer) => {
+      await deliverAnswer(ledger, userId, source, send);
+      if (link && shared) answerCache.put(link, shared);
+    };
     const confirmed = link ? await confirmedMatch(link) : null;
     if (confirmed) {
       const movie = await getMedia(confirmed);
       await answer("confirmed", footer => ctx.api.editMessageText(chatId, statusId,
         "✅ Previously confirmed for this clip.\n\n" + formatMovie(movie, 1) + footer, HTML));
+      return;
+    }
+    // Any other link answered before is answered again from TMDB alone: no download, AI
+    // request or Vision unit. Like every answer, it uses a search.
+    const cached = link ? answerCache.get(link) : null;
+    if (link && cached) {
+      const movie = await getMedia(cached.reference);
+      await answer("cached", footer => ctx.api.editMessageText(chatId, statusId, formatCachedAnswer(cached, movie, link) + footer, HTML));
       return;
     }
     let frames: FrameImage[];
@@ -125,7 +140,7 @@ async function processMedia(ctx: Context): Promise<void> {
       const movie = await getMedia(captionReference);
       await answer("caption", footer => ctx.api.editMessageText(chatId, statusId,
         formatCaptionAttribution(captionReference) + "\n\n" + formatMovie(movie, 1) +
-        (link ? `\n\n<a href="${link}">Original post</a>` : "") + footer, HTML));
+        (link ? `\n\n<a href="${link}">Original post</a>` : "") + footer, HTML), { source: "caption", reference: captionReference });
       return;
     }
     // Pages showing the same image often name the film. Optional: needs VISION_API_KEY.
@@ -133,7 +148,7 @@ async function processMedia(ctx: Context): Promise<void> {
     if (webMatch) {
       const movie = await getMedia(webMatch.reference);
       await answer("web", footer => ctx.api.editMessageText(chatId, statusId,
-        formatWebAttribution(webMatch) + "\n\n" + formatMovie(movie, 1) + footer, HTML));
+        formatWebAttribution(webMatch) + "\n\n" + formatMovie(movie, 1) + footer, HTML), { source: "web", ...webMatch });
       return;
     }
     // Reposted captions often contain unrelated adverts. Only explicit catalog titles
@@ -150,7 +165,8 @@ async function processMedia(ctx: Context): Promise<void> {
       if (catalog?.id === subtitleMatch.reference.id && catalog.type === subtitleMatch.reference.type) {
         const movie = await getMedia(catalog);
         await answer("subtitle", footer => ctx.api.editMessageText(chatId, statusId,
-          formatSubtitleAttribution(subtitleMatch) + "\n\n" + formatMovie(movie, 1) + footer, HTML));
+          formatSubtitleAttribution(subtitleMatch) + "\n\n" + formatMovie(movie, 1) + footer, HTML),
+          { source: "subtitle", reference: subtitleMatch.reference, matchedQuotes: subtitleMatch.matchedQuotes });
         return;
       }
     }
@@ -184,9 +200,10 @@ async function processMedia(ctx: Context): Promise<void> {
     }
 
     const movie = await getMedia(tmdbId);
-    const text =
-      formatMovie(movie, best!.confidence, result.tentative) +
-      formatAlternatives(rest.filter((c) => c.confidence > 0.2).map((c) => c.title));
+    const alternatives = rest.filter((c) => c.confidence > 0.2).map((c) => c.title);
+    const text = formatMovie(movie, best!.confidence, result.tentative) + formatAlternatives(alternatives);
+    // The user's own clue can steer the models, so only an answer from the clip alone is shared.
+    const shared: CachedAnswer | undefined = userClue ? undefined : { source: "vision", reference: tmdbId, alternatives };
 
     await answer("vision", async footer => {
       await ctx.api.deleteMessage(chatId, statusId).catch(() => {});
@@ -201,7 +218,7 @@ async function processMedia(ctx: Context): Promise<void> {
         } catch { console.warn("Poster could not be sent; replying with text."); }
       }
       await ctx.reply(card, HTML);
-    });
+    }, shared);
   } catch (error) {
     try { ledger.recordUncharged(userId, "error"); } catch { /* Statistics only. */ }
     // Avoid logging HTTP errors that may contain the Telegram download token.

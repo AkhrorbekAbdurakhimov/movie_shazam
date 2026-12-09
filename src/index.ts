@@ -1,4 +1,4 @@
-import { bot, ledger } from "./bot.js";
+import { answerCache, bot, ledger } from "./bot.js";
 import { config } from "./config.js";
 import { resolveMediaTool } from "./services/media-tools.js";
 import { execFile } from "node:child_process";
@@ -18,6 +18,8 @@ async function main(): Promise<void> {
     { command: "paysupport", description: "Help with a payment" },
   ]).catch(() => console.warn("Could not update the bot's command menu."));
   console.log(`Searches: ${ledger.freeSearches} free per user; packs ${config.creditPacks.map(pack => `${pack.credits} for ${pack.stars} Stars`).join(", ")}`);
+  console.log(answerCache.days ? `Answer cache: answers are reused for ${answerCache.days} days when the same link is sent again`
+    : "Answer cache: disabled (ANSWER_CACHE_DAYS=0)");
   if (!config.supportContact) console.warn("SUPPORT_CONTACT is not set: /paysupport cannot tell buyers whom to contact.");
   if (!config.adminUserIds.size) console.warn("ADMIN_USER_IDS is not set: nobody can use /refund or /stats.");
   for (const tool of ["yt-dlp", "ffmpeg", "ffprobe"] as const) {

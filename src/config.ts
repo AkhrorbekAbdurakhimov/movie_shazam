@@ -58,6 +58,8 @@ export const config = {
   /** Who buyers contact about payments, for example @your_username. */
   get supportContact(): string { return process.env.SUPPORT_CONTACT?.trim() ?? ""; },
   get databasePath(): string { return process.env.DATABASE_PATH?.trim() || "data/bot.sqlite"; },
+  /** Days an answer is reused for the same video link; 0 turns the answer cache off. */
+  get answerCacheDays(): number { return wholeNumber("ANSWER_CACHE_DAYS", 30); },
   get ollamaUrl(): string { return process.env.OLLAMA_URL ?? "http://127.0.0.1:11434"; },
   get ollamaModel(): string { return process.env.OLLAMA_MODEL ?? "gemma3:4b"; },
   watchRegion: process.env.WATCH_REGION ?? "US",

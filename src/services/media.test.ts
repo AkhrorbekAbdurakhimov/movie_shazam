@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { downloadTelegram, extractCaption, framesFromVideo, imageDocumentType, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MediaError, videoLink } from "./media.js";
+import { downloadTelegram, extractCaption, framesFromVideo, imageDocumentType, linkKey, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MediaError, videoLink } from "./media.js";
 
 test("screenshots sent as files are accepted in formats both providers read", () => {
   assert.equal(imageDocumentType("image/png"), "image/png");
@@ -36,6 +36,14 @@ test("normalises Instagram links containing an account name before the reel", ()
   assert.equal(videoLink("Watch https://instagram.com/kino.liwe_1/reel/DfFIg8HO2M7/?igsh=tracking"), "https://instagram.com/reel/DfFIg8HO2M7/");
   assert.equal(videoLink("https://instagram.com/kino_liwe/p/DfFIg8HO2M7/"), "https://instagram.com/p/DfFIg8HO2M7/");
   assert.equal(videoLink("https://instagram.com/kino_liwe/extra/reel/DfFIg8HO2M7/"), null);
+});
+
+test("one key per video: Instagram posts by id, other links by their cleaned URL", () => {
+  for (const link of ["https://www.instagram.com/reel/DfFIg8HO2M7/?igsh=tracking", "https://instagram.com/p/DfFIg8HO2M7", "https://instagram.com/kino_liwe/reels/DfFIg8HO2M7/"]) {
+    assert.equal(linkKey(link), "instagram:DfFIg8HO2M7", link);
+  }
+  assert.equal(linkKey("https://www.youtube.com/watch?v=abc-123&list=playlist"), "https://youtube.com/watch?v=abc-123");
+  assert.equal(linkKey("https://example.com/reel/DfFIg8HO2M7/"), null);
 });
 
 test("rejects arbitrary hosts, credentials, ports, insecure links, and non-video pages", () => {

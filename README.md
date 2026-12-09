@@ -10,14 +10,17 @@ replies with the title, year, rating, cast, plot, trailer and where to stream it
 ```
 screenshot / video / link
   1. confirmed-link registry            ─┐
-  2. post caption "Title (Year)"         │
-  3. web image search (optional)         ├─→ strict TMDB check → reply
-  4. local OCR + Whisper → subtitles     │
-  5. Ollama + Gemini, at the same time  ─┘
+  2. answer cache: links answered before │
+  3. post caption "Title (Year)"         │
+  4. web image search (optional)         ├─→ strict TMDB check → reply
+  5. local OCR + Whisper → subtitles     │
+  6. Ollama + Gemini, at the same time  ─┘
      (frames cropped to the film; Gemini answers independently)
 ```
 
 The first step that finds a title wins, and each reply says which source it came from.
+A link that was answered before is answered from the [answer cache](#answer-cache),
+without downloading the clip again.
 
 There is no scene database. Identification leans on a vision model that already
 knows films, rather than an index of frames you would have to build and host.
@@ -89,7 +92,8 @@ Configure local Ollama and the following credentials:
 
 Before model recognition, the bot checks `data/confirmed-matches.json` for exact
 source links manually confirmed by the project owner. Those replies are labeled
-"Previously confirmed". This registry is separate from recognition evaluation.
+"Previously confirmed". Other links answered before come from the
+[answer cache](#answer-cache). This registry is separate from recognition evaluation.
 If the file is missing or cannot be parsed, the bot logs a warning and continues
 without it.
 Reviewed `captionAliases` in that file also resolve explicit translated caption
@@ -183,13 +187,35 @@ gives its search back. The balance appears under each answer.
   searches, the share found, and payments.
 - Balances, payments and a search log (user id, time, source and charge; no media or
   links) live in SQLite at `DATABASE_PATH` (default `data/bot.sqlite`, git-ignored).
-  Back this file up: it records what users have paid for.
+  Back this file up: it records what users have paid for. The same file holds the
+  [answer cache](#answer-cache), which stores links with their answers but not who sent them.
 - To test a real payment cheaply, set `CREDIT_PACKS=1:1`, buy the pack, then
   `/refund` its receipt.
 
 Before charging money, check the providers' terms: TMDB's API is free for
 non-commercial use, so a paid bot needs TMDB's commercial terms, and Gemini's free
 tier has low limits and different data terms from its paid tier.
+
+## Answer cache
+
+The same viral reels arrive again and again. When the bot delivers an answer for an
+Instagram or YouTube link, it keeps that answer for `ANSWER_CACHE_DAYS` days (default 30)
+in the `answer_cache` table of the SQLite database. Anyone who sends the same link in
+that time gets the card at once: the bot fetches current TMDB details, but downloads
+nothing and makes no AI or Cloud Vision requests.
+
+- Instagram links match by post id, so the `/p/`, `/reel/`, account-name and tracking
+  forms of one post share an answer. YouTube links match by their cleaned URL.
+- Only delivered answers are kept: the TMDB reference, any episode, the source, and the
+  evidence the reply quoted. Misses, unverified local guesses and errors are never
+  cached. Neither is a recognition answer for a link sent with the user's own clue
+  text, because that text may have steered the models.
+- The reply starts with "♻️ Found earlier for this link" and repeats the original
+  source's disclaimer. It uses one search, like any other answer.
+- Owner-confirmed links in `data/confirmed-matches.json` are checked first, so adding a
+  link there also overrides a wrong cached answer. To drop one answer, delete its row
+  (`link_key` is `instagram:<post id>` or the YouTube URL); `ANSWER_CACHE_DAYS=0` turns
+  the cache off.
 
 ## Web image search (optional)
 
@@ -334,6 +360,7 @@ src/
     web-match.ts        optional web image search (Cloud Vision)
     vision-budget.ts    monthly Cloud Vision unit limit
     ledger.ts           free searches, credits and payments (SQLite)
+    answer-cache.ts     answers reused when the same link is sent again (SQLite)
     pricing.ts          credit packs, checkout rules and balance messages
     identify.ts         Ollama / Gemini vision → title + confidence
     publication.ts      when a vision result may be shown
@@ -390,6 +417,7 @@ not demonstrate improved visual recognition.
 - [ ] **V3 retrieval coverage** — populate subtitle catalog and evaluate dubbed dialogue; external subtitle-provider integration remains unimplemented
 - [x] **V4 basic** — public Instagram / YouTube link ingestion with yt-dlp
 - [x] **Web image search** — optional Cloud Vision web detection with strict TMDB resolution; not yet measured on labeled clips
+- [x] **V5 first step** — answer cache by video link (`ANSWER_CACHE_DAYS`)
 - [ ] **V5** — result caching by perceptual hash
 
 ### Notes for the next stages
@@ -407,4 +435,5 @@ measurement.
 
 **V5** matters more than it looks. Viral clips repeat enormously — the same scene
 will arrive hundreds of times. Hashing frames and caching the result keeps most of
-that traffic off the API entirely.
+that traffic off the API entirely. The answer cache already covers the same link sent
+again; perceptual hashes would extend it to uploads and reposts of a clip under other links.

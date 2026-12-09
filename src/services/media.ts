@@ -68,6 +68,17 @@ export function videoLink(text: string): string | null {
   return null;
 }
 
+/**
+ * One key per video. Instagram serves the same post under /p/, /reel/ and account paths, so
+ * its key is the post id; other links use their canonical URL.
+ */
+export function linkKey(text: string): string | null {
+  const canonical = videoLink(text);
+  if (!canonical) return null;
+  const parsed = new URL(canonical);
+  return parsed.hostname.endsWith("instagram.com") ? `instagram:${parsed.pathname.split("/")[2]}` : canonical;
+}
+
 async function run(tool: MediaTool, args: string[], timeout = 60_000): Promise<string> {
   const executable = resolveMediaTool(tool);
   try {

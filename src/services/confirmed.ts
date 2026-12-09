@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
-import { videoLink } from "./media.js";
+import { linkKey } from "./media.js";
 import type { MediaReference } from "./tmdb.js";
 
 const schema = z.array(z.object({
@@ -19,19 +19,13 @@ async function reviewedMatches(file: string) {
     return [];
   }
 }
-function key(url: string): string | null {
-  const canonical = videoLink(url);
-  if (!canonical) return null;
-  const parsed = new URL(canonical);
-  return parsed.hostname.endsWith("instagram.com") ? `instagram:${parsed.pathname.split("/")[2]}` : canonical;
-}
 
 /** Manually reviewed source matches are separate from blind recognition evaluation. */
 export async function confirmedMatch(url: string, registry = REGISTRY): Promise<MediaReference | null> {
-  const target = key(url);
+  const target = linkKey(url);
   if (!target) return null;
   const matches = await reviewedMatches(registry);
-  const match = matches.find(item => key(item.url) === target);
+  const match = matches.find(item => linkKey(item.url) === target);
   return match ? { id: match.id, type: match.type } : null;
 }
 
