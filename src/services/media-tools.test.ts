@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { resolveMediaTool } from "./media-tools.js";
+import { ffmpegLocationArgs, resolveMediaTool } from "./media-tools.js";
 
 test("explicit executable paths override auto-discovery", () => {
   const original = process.env.YTDLP_PATH;
@@ -12,6 +12,18 @@ test("explicit executable paths override auto-discovery", () => {
   finally {
     if (original === undefined) delete process.env.YTDLP_PATH;
     else process.env.YTDLP_PATH = original;
+  }
+});
+
+test("yt-dlp is told where ffmpeg is only by a path; a bare command is left to its PATH search", () => {
+  // Given "--ffmpeg-location ffmpeg", yt-dlp looked for a file named ffmpeg and aborted every link.
+  for (const platform of ["linux", "darwin", "win32"] as const) assert.deepEqual(ffmpegLocationArgs("ffmpeg", platform), [], platform);
+  assert.deepEqual(ffmpegLocationArgs("ffmpeg.exe", "win32"), []);
+  for (const [executable, platform] of [
+    ["/usr/bin/ffmpeg", "linux"], ["/opt/homebrew/bin/ffmpeg", "darwin"], ["tools/bin/ffmpeg", "linux"],
+    ["C:\\Users\\me\\AppData\\Local\\MovieShazam\\bin\\ffmpeg.exe", "win32"], ["tools\\bin\\ffmpeg.exe", "win32"],
+  ] as const) {
+    assert.deepEqual(ffmpegLocationArgs(executable, platform), ["--ffmpeg-location", executable], executable);
   }
 });
 

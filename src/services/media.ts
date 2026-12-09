@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { FrameImage } from "./identify.js";
-import { resolveMediaTool, type MediaTool } from "./media-tools.js";
+import { ffmpegLocationArgs, resolveMediaTool, type MediaTool } from "./media-tools.js";
 import { cropFilter, detectSceneBox, parsePgm, type SceneBox } from "./scene-crop.js";
 
 const exec = promisify(execFile);
@@ -154,7 +154,7 @@ export async function prepareVideo(source: { url: string } | { bytes: Buffer }, 
         // Leave a small muxing margin below 120 seconds and bound re-encoded output.
         "--download-sections", "*0-119.9", "--force-keyframes-at-cuts",
         "--downloader-args", `ffmpeg_o:-vf ${EXCERPT_VIDEO_FILTER} -c:v libx264 -preset fast -crf 27 -maxrate 900k -bufsize 1800k -c:a aac -b:a 96k -fs ${MAX_VIDEO_BYTES}`,
-        "--ffmpeg-location", resolveMediaTool("ffmpeg"), "--merge-output-format", "mp4",
+        ...ffmpegLocationArgs(resolveMediaTool("ffmpeg")), "--merge-output-format", "mp4",
         ...DOWNLOAD_FORMAT_ARGS, "-o", path.join(dir, "clip.%(ext)s"), "--", safeUrl], 120_000);
       const name = (await readdir(dir)).find((name) => /^clip\.(mp4|webm|mkv|mov)$/.test(name));
       if (!name) throw new MediaError("I couldn't download a usable excerpt. Try a public link or upload a file up to 20 MB.");
