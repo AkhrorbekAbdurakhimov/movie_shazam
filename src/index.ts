@@ -1,12 +1,25 @@
-import { bot } from "./bot.js";
+import { bot, ledger } from "./bot.js";
+import { config } from "./config.js";
 import { resolveMediaTool } from "./services/media-tools.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { localEvidenceStatus } from "./services/local-evidence.js";
+import { webSearchEnabled } from "./services/web-match.js";
+import { visionUsage } from "./services/vision-budget.js";
 
 async function main(): Promise<void> {
   const me = await bot.api.getMe();
   console.log(`Movie Shazam running as @${me.username}`);
+  await bot.api.setMyCommands([
+    { command: "start", description: "How to use the bot" },
+    { command: "balance", description: "Searches you have left" },
+    { command: "buy", description: "Buy searches with Telegram Stars" },
+    { command: "terms", description: "Terms of use" },
+    { command: "paysupport", description: "Help with a payment" },
+  ]).catch(() => console.warn("Could not update the bot's command menu."));
+  console.log(`Searches: ${ledger.freeSearches} free per user; packs ${config.creditPacks.map(pack => `${pack.credits} for ${pack.stars} Stars`).join(", ")}`);
+  if (!config.supportContact) console.warn("SUPPORT_CONTACT is not set: /paysupport cannot tell buyers whom to contact.");
+  if (!config.adminUserIds.size) console.warn("ADMIN_USER_IDS is not set: nobody can use /refund or /stats.");
   for (const tool of ["yt-dlp", "ffmpeg", "ffprobe"] as const) {
     const executable = resolveMediaTool(tool);
     try {
@@ -20,6 +33,12 @@ async function main(): Promise<void> {
   }
   const evidence = await localEvidenceStatus();
   console.log(`Local evidence: ${evidence.enabled ? "enabled" : "disabled"}; speech assets ${evidence.speechAssets ? "installed" : "missing"}; OCR assets ${evidence.ocrAssets ? "installed" : "missing"}`);
+  if (!webSearchEnabled()) console.log("Web image search: disabled (no VISION_API_KEY)");
+  else {
+    const usage = await visionUsage().catch((error: Error) => error);
+    console.log(usage instanceof Error ? `Web image search: paused; ${usage.message}`
+      : `Web image search: enabled; ${usage.units} of ${usage.limit} Vision units used in ${usage.month}`);
+  }
 
   process.once("SIGINT", () => void bot.stop());
   process.once("SIGTERM", () => void bot.stop());

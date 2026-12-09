@@ -11,8 +11,9 @@ replies with the title, year, rating, cast, plot, trailer and where to stream it
 screenshot / video / link
   1. confirmed-link registry            ─┐
   2. post caption "Title (Year)"         │
-  3. local OCR + Whisper → subtitles     ├─→ strict TMDB check → reply
-  4. Ollama + Gemini, at the same time  ─┘
+  3. web image search (optional)         ├─→ strict TMDB check → reply
+  4. local OCR + Whisper → subtitles     │
+  5. Ollama + Gemini, at the same time  ─┘
      (frames cropped to the film; Gemini answers independently)
 ```
 
@@ -25,7 +26,7 @@ withheld rather than presented as matches.
 
 ## Setup
 
-Requires Node 22+.
+Requires Node 22.13+ (for the built-in SQLite module that stores user balances).
 
 For videos, install `ffmpeg` (including `ffprobe`) and `yt-dlp` on the host and
 make all three commands available on PATH. See the [yt-dlp installation guide](https://github.com/yt-dlp/yt-dlp#installation).
@@ -82,6 +83,7 @@ Configure local Ollama and the following credentials:
 | `TELEGRAM_BOT_TOKEN` | [@BotFather](https://t.me/botfather) → `/newbot` |
 | `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/apikey) — required verification in hybrid mode |
 | `TMDB_ACCESS_TOKEN` | [TMDB API settings](https://www.themoviedb.org/settings/api) — the v4 **Read Access Token**, not the v3 key |
+| `VISION_API_KEY` | Optional. A Google Cloud API key with the Cloud Vision API and billing enabled; see [web image search](#web-image-search-optional) |
 
 ## Identification providers and costs
 
@@ -140,7 +142,8 @@ latency; requests time out after 90 seconds.
 Confidence is self-reported, not measured accuracy. Results below 0.75 are withheld.
 TMDB title/year matches validate metadata, not the actual scene. Models can still
 agree on a wrong answer; these checks reduce unsupported guesses, not eliminate
-recognition errors. Hybrid mode sends frames and captions to Google.
+recognition errors. Hybrid mode sends frames and captions to Google; optional web
+image search also sends up to three frames per clip to Google Cloud Vision.
 Install [Ollama](https://ollama.com/download/windows), then:
 
 ```powershell
@@ -158,6 +161,77 @@ check its current model availability and quotas in AI Studio. **An API key does
 not indicate its billing tier: this application cannot enforce free-tier billing.**
 Quota errors do not upgrade the account or switch providers to a paid service.
 Local inference has no cloud AI usage fee, but uses your hardware and electricity.
+
+## Free searches and paid credits
+
+Every user gets `FREE_SEARCHES` free searches (default 5). After that, searches are
+sold in packs for Telegram Stars, which Telegram requires for digital goods sold in
+bots. A search is used only when the bot shows a movie or series card, from any source;
+misses, unverified guesses and errors cost nothing, and a card that cannot be delivered
+gives its search back. The balance appears under each answer.
+
+- `CREDIT_PACKS` lists the packs as `credits:stars` pairs (default `10:30,50:120`).
+  Paid searches never expire. Telegram asks the bot to confirm each checkout; an
+  invoice whose pack or price has since changed is declined.
+- Each payment is credited exactly once, keyed by Telegram's charge id, and the buyer
+  gets a receipt to quote in support requests.
+- Everyone can use `/balance`, `/buy`, `/terms` and `/paysupport`. Set `SUPPORT_CONTACT`
+  (for example `@your_username`) so `/paysupport` tells buyers whom to contact.
+- `ADMIN_USER_IDS` (comma-separated Telegram user ids; `/balance` shows yours) get
+  unlimited searches and two commands: `/refund RECEIPT` returns the Stars through
+  Telegram and removes that purchase's unused searches, and `/stats` shows users,
+  searches, the share found, and payments.
+- Balances, payments and a search log (user id, time, source and charge; no media or
+  links) live in SQLite at `DATABASE_PATH` (default `data/bot.sqlite`, git-ignored).
+  Back this file up: it records what users have paid for.
+- To test a real payment cheaply, set `CREDIT_PACKS=1:1`, buy the pack, then
+  `/refund` its receipt.
+
+Before charging money, check the providers' terms: TMDB's API is free for
+non-commercial use, so a paid bot needs TMDB's commercial terms, and Gemini's free
+tier has low limits and different data terms from its paid tier.
+
+## Web image search (optional)
+
+When `VISION_API_KEY` is set, clips that the confirmed registry and caption lookup do
+not resolve are searched on the web with Google Cloud Vision web detection, before the
+slower local OCR/speech step. Pages that show the same image often name the film with
+its year (IMDb, TMDB, Letterboxd, reposts), and the live web index also covers films
+that vision models were never trained on.
+
+A web result is source evidence, not visual confirmation, and is accepted only when:
+
+- a page title contains `Title (Year)`, as captions must;
+- that title is named by at least two sites, or Google's own description of the image
+  (a web entity or best-guess label) names it as well;
+- it resolves through the same strict TMDB check as captions, including owner-reviewed
+  aliases and episode titles;
+- no other supported title resolves to a different film. Conflicts stay unresolved.
+
+The reply says that web pages showing the image name the title, names up to three sites
+without linking them, and keeps the scene-not-verified disclaimer. Search failures are
+logged and the pipeline continues with the next step.
+
+Setup and cost: enable the Cloud Vision API in a Google Cloud project with billing,
+create an API key restricted to that API, and set `VISION_API_KEY`. Keep it separate
+from the free-tier Gemini key. Each clip uses up to three billed units (the middle
+frames; one for a screenshot). Web detection includes 1,000 free units a month, then
+costs about $3.50 per 1,000 units; check current pricing. Cloud Vision quotas are per
+minute, not per day, so they limit bursts rather than monthly spend. Set a billing
+budget with email alerts to watch costs: budgets alert but do not stop charges.
+
+The bot's own limit does stop them. It counts Vision units in `data/vision-usage.json`,
+shared by the bot, `npm run check` and evaluations, and pauses web search for the rest
+of the billing month (Pacific Time, as Google bills) once `VISION_MONTHLY_UNITS` is
+used. The default is 1000, the free allowance. Raise it to allow paid usage, or set it
+to 0 to pause web search. Units are recorded before each request is sent, and an
+unreadable count file pauses searching rather than starting again from zero. The
+startup log and `npm run check` show this month's usage.
+Web search sends those frames to Google Cloud Vision.
+
+`npm run eval -- CASE_ID --web` measures web search on a labeled clip, separately from
+visual recognition. It never uses captions or the confirmed-link registry, and reports
+`correct`, `wrong`, `unidentified` or `unavailable` along with the candidate page titles.
 
 ## Local dialogue and on-screen text
 
@@ -206,7 +280,9 @@ but forcing a language is not a verified accuracy fix.
 Gemini generation request per configured model, main and fallback (consuming quota),
 to detect models that list successfully but reject generation. A success only
 confirms quota at check time. Hybrid and Gemini modes require the main Gemini check
-to succeed; a failing fallback is reported but does not block. No Anthropic key is needed.
+to succeed; a failing fallback is reported but does not block. When `VISION_API_KEY`
+is set, it also sends one tiny web-detection request (one billed unit) to confirm the
+Cloud Vision API and billing are enabled. No Anthropic key is needed.
 ## Scripts
 
 | Command | What it does |
@@ -247,6 +323,7 @@ src/
   ratelimit.ts          per-user throttle
   cli.ts                terminal harness for testing identification
   check.ts              credential preflight
+  payments.ts           /buy, Stars invoices, /balance, /terms, /paysupport, /refund, /stats
   evaluate.ts           labeled-clip recognition evaluation (npm run eval)
   evidence.ts           offline OCR/speech extraction diagnostic (npm run evidence)
   services/
@@ -254,6 +331,10 @@ src/
     caption-match.ts    explicit "Title (Year)" and episode captions
     local-evidence.ts   local Tesseract OCR and Whisper speech
     subtitle-match.ts   local subtitle catalog lookup
+    web-match.ts        optional web image search (Cloud Vision)
+    vision-budget.ts    monthly Cloud Vision unit limit
+    ledger.ts           free searches, credits and payments (SQLite)
+    pricing.ts          credit packs, checkout rules and balance messages
     identify.ts         Ollama / Gemini vision → title + confidence
     publication.ts      when a vision result may be shown
     media.ts            video download, frame extraction, image uploads
@@ -308,6 +389,7 @@ not demonstrate improved visual recognition.
 - [x] **V3 extraction** — local Whisper speech and Tesseract OCR; local subtitle matcher
 - [ ] **V3 retrieval coverage** — populate subtitle catalog and evaluate dubbed dialogue; external subtitle-provider integration remains unimplemented
 - [x] **V4 basic** — public Instagram / YouTube link ingestion with yt-dlp
+- [x] **Web image search** — optional Cloud Vision web detection with strict TMDB resolution; not yet measured on labeled clips
 - [ ] **V5** — result caching by perceptual hash
 
 ### Notes for the next stages

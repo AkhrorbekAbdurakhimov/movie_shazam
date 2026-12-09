@@ -1,6 +1,7 @@
 import { config } from "./config.js";
 import type { MovieDetails, MediaReference, TVEpisodeReference } from "./services/tmdb.js";
 import type { SubtitleMatch } from "./services/subtitle-match.js";
+import type { WebMatch } from "./services/web-match.js";
 
 /** Telegram HTML parse mode only permits a handful of tags; escape everything else. */
 function escapeHtml(text: string): string {
@@ -10,11 +11,21 @@ function escapeHtml(text: string): string {
     .replaceAll(">", "&gt;");
 }
 
-export function formatCaptionAttribution(reference: MediaReference | TVEpisodeReference): string {
-  const disclaimer = "📎 The original post caption names this title. The scene has not been independently verified.";
-  if (!("episode" in reference)) return disclaimer;
+/** For an episode match, name the episode; the card below describes the series. */
+function episodeLines(reference: MediaReference | TVEpisodeReference): string {
+  if (!("episode" in reference)) return "";
   const episode = reference.episode;
-  return `${disclaimer}\n\nEpisode: <b>${escapeHtml(episode.name)}</b> (${episode.year}) · S${episode.season}E${episode.number}\nSeries details below:`;
+  return `\n\nEpisode: <b>${escapeHtml(episode.name)}</b> (${episode.year}) · S${episode.season}E${episode.number}\nSeries details below:`;
+}
+
+export function formatCaptionAttribution(reference: MediaReference | TVEpisodeReference): string {
+  return "📎 The original post caption names this title. The scene has not been independently verified." + episodeLines(reference);
+}
+
+/** Sites are named but not linked: matching pages include unlicensed reposts. */
+export function formatWebAttribution(match: WebMatch): string {
+  return "🌐 Web pages showing this image name this title. The scene has not been independently verified." +
+    `\n\nFound on ${escapeHtml(match.hosts.slice(0, 3).join(", "))}: “${escapeHtml(match.line)}”` + episodeLines(match.reference);
 }
 
 export function formatSubtitleAttribution(match: SubtitleMatch): string {

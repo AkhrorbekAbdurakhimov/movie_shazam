@@ -8,3 +8,5 @@ tools/bin/
 tools/models/
 tools/downloads/
 data/subtitles/**/*.srt
+data/vision-usage.json*
+data/bot.sqlite*

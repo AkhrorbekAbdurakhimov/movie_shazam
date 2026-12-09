@@ -6,6 +6,7 @@
  */
 
 import { config } from "./config.js";
+import { reserveVisionUnits, visionUsage } from "./services/vision-budget.js";
 
 type Result = { name: string; ok: boolean; detail: string };
 
@@ -32,6 +33,30 @@ async function checkGemini(model = config.geminiModel, name = "Gemini"): Promise
     });
     return { name, ok: response.ok, detail: response.ok ? `${model} generation request accepted` : `HTTP ${response.status}; check key, model availability, and quota` };
   } catch { return { name, ok: false, detail: "could not reach Gemini API" }; }
+}
+
+/** A 1×1 image: one billed Vision unit confirms the API is enabled and billing is set up. */
+const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+
+async function checkVision(): Promise<Result> {
+  const name = "Vision";
+  try {
+    // The check's unit counts toward the same monthly limit as the bot's searches.
+    if (await reserveVisionUnits(1) === 0) {
+      const usage = await visionUsage();
+      return { name, ok: false, detail: `monthly limit reached (${usage.units}/${usage.limit} units in ${usage.month}); web search resumes next month` };
+    }
+    const response = await fetch("https://vision.googleapis.com/v1/images:annotate", {
+      method: "POST", headers: { "x-goog-api-key": config.visionApiKey, "Content-Type": "application/json" }, signal: AbortSignal.timeout(30_000),
+      body: JSON.stringify({ requests: [{ image: { content: TINY_PNG }, features: [{ type: "WEB_DETECTION", maxResults: 1 }] }] }),
+    });
+    const usage = await visionUsage();
+    return { name, ok: response.ok, detail: response.ok
+      ? `web image search request accepted; ${usage.units}/${usage.limit} units used in ${usage.month}`
+      : `HTTP ${response.status}; enable the Cloud Vision API and billing for this key's project` };
+  } catch (error) {
+    return { name, ok: false, detail: error instanceof Error && error.message.startsWith("Vision usage file") ? error.message : "could not reach Cloud Vision" };
+  }
 }
 
 /** The fallback is optional: report it, but readiness depends on the main model. */
@@ -88,7 +113,7 @@ async function checkTelegram(): Promise<Result> {
 
 async function main(): Promise<void> {
   const mode = config.identificationProvider;
-  const results = await Promise.all([...(mode !== "gemini" ? [checkOllama()] : []), ...(mode !== "ollama" ? checkGeminiModels() : []), checkTmdb(), checkTelegram()]);
+  const results = await Promise.all([...(mode !== "gemini" ? [checkOllama()] : []), ...(mode !== "ollama" ? checkGeminiModels() : []), ...(config.visionApiKey ? [checkVision()] : []), checkTmdb(), checkTelegram()]);
 
   console.log();
   for (const result of results) {

@@ -1,4 +1,13 @@
 import "dotenv/config";
+import { parsePacks, type CreditPack } from "./services/pricing.js";
+
+/** A whole number from the environment, or the default when unset or empty. */
+function wholeNumber(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  const value = raw ? Number(raw) : fallback;
+  if (!Number.isInteger(value) || value < 0) throw new Error(`${name} must be a whole number, 0 or more`);
+  return value;
+}
 
 function required(name: string): string {
   const value = process.env[name];
@@ -32,6 +41,23 @@ export const config = {
   get geminiModel(): string { return process.env.GEMINI_MODEL ?? "gemini-3.6-flash"; },
   /** Asked when the main model is out of quota or overloaded. Set it empty to disable. */
   get geminiFallbackModel(): string { return (process.env.GEMINI_FALLBACK_MODEL ?? "gemini-3.5-flash").trim(); },
+  /** Google Cloud Vision key for web image search. Kept apart from Gemini: it needs billing. */
+  get visionApiKey(): string { return process.env.VISION_API_KEY?.trim() ?? ""; },
+  /** Vision units allowed per billing month. The default is Google's free allowance; 0 pauses web search. */
+  get visionMonthlyUnits(): number { return wholeNumber("VISION_MONTHLY_UNITS", 1000); },
+  /** Searches each user gets free; a search is used only when the bot finds the movie. */
+  get freeSearches(): number { return wholeNumber("FREE_SEARCHES", 5); },
+  /** Packs sold for Telegram Stars, as credits:stars pairs. */
+  get creditPacks(): CreditPack[] { return parsePacks(process.env.CREDIT_PACKS?.trim() || "10:30,50:120"); },
+  /** Telegram user ids with unlimited searches and the /refund and /stats commands. */
+  get adminUserIds(): Set<number> {
+    const ids = (process.env.ADMIN_USER_IDS ?? "").split(",").map(id => id.trim()).filter(Boolean).map(Number);
+    if (ids.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new Error("ADMIN_USER_IDS must be comma-separated Telegram user ids");
+    return new Set(ids);
+  },
+  /** Who buyers contact about payments, for example @your_username. */
+  get supportContact(): string { return process.env.SUPPORT_CONTACT?.trim() ?? ""; },
+  get databasePath(): string { return process.env.DATABASE_PATH?.trim() || "data/bot.sqlite"; },
   get ollamaUrl(): string { return process.env.OLLAMA_URL ?? "http://127.0.0.1:11434"; },
   get ollamaModel(): string { return process.env.OLLAMA_MODEL ?? "gemma3:4b"; },
   watchRegion: process.env.WATCH_REGION ?? "US",
