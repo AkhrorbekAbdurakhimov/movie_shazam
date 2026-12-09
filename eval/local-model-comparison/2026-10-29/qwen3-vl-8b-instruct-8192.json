@@ -1,0 +1,144 @@
+{
+  "model": "qwen3-vl:8b-instruct",
+  "context": 8192,
+  "cases": [
+    {
+      "case": "india-story",
+      "labelStatus": "user-confirmed",
+      "evaluation": "wrong",
+      "seconds": 35.951,
+      "metrics": {
+        "loadSeconds": 12.757002,
+        "promptTokens": 5535,
+        "outputTokens": 159
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Kalki",
+            "year": 2023,
+            "confidence": 0.95,
+            "evidence": "The actor on the left is Raghava Lawrence, who plays the lead role in 'Kalki'. The woman in the orange saree is actress Nithya Menen. The scene is set in a rural field, matching the film's setting. The text 'Dehqon achchiq haqiqatni aytdi...' is a Uzbek translation of a line from the film, which is a common practice for social media clips to reach wider audiences."
+          }
+        ],
+        "reason_if_unidentified": ""
+      }
+    },
+    {
+      "case": "rejected-unfaithful",
+      "labelStatus": "user-rejected",
+      "evaluation": "different-unverified-title",
+      "seconds": 10.342,
+      "metrics": {
+        "loadSeconds": 0.0080038,
+        "promptTokens": 5535,
+        "outputTokens": 120
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Upgrade",
+            "year": 2018,
+            "confidence": 0.99,
+            "evidence": "The actor is Dave Bautista, who plays the character 'The Driver' in 'Upgrade'. The dialogue and visual style match the film. The woman is Betty, played by Betty Gabriel. The scene is from the film's climax where the protagonist is interacting with the AI-controlled body."
+          }
+        ],
+        "reason_if_unidentified": ""
+      }
+    },
+    {
+      "case": "pain-and-gain",
+      "labelStatus": "provisional",
+      "evaluation": "unscored",
+      "seconds": 10.732,
+      "metrics": {
+        "loadSeconds": 0.0118608,
+        "promptTokens": 5555,
+        "outputTokens": 135
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Central Intelligence",
+            "year": 2018,
+            "confidence": 0.98,
+            "evidence": "Dwayne Johnson (The Rock) is prominently featured in a red tank top with tattoos, consistent with his role in 'Central Intelligence'. The setting is a gun shop with 'Team Clock' signage, which is a key visual from the film. The actor in the red patterned shirt is also visible, matching the character played by Kevin Hart in the movie."
+          }
+        ],
+        "reason_if_unidentified": ""
+      }
+    },
+    {
+      "case": "narnia",
+      "labelStatus": "provisional",
+      "evaluation": "unscored",
+      "seconds": 10.532,
+      "metrics": {
+        "loadSeconds": 0.0200736,
+        "promptTokens": 5535,
+        "outputTokens": 123
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "The Chronicles of Narnia: The Lion, the Witch and the Wardrobe",
+            "year": 2005,
+            "confidence": 0.99,
+            "evidence": "The young girl is portrayed by Anna Popplewell, who played Susan Pevensie in the film. The CGI lion is Aslan, the central character. The setting matches the Narnia forest scenes from the movie."
+          }
+        ],
+        "reason_if_unidentified": ""
+      }
+    },
+    {
+      "case": "historical-185",
+      "labelStatus": "unknown",
+      "evaluation": "unscored",
+      "seconds": 10.147,
+      "metrics": {
+        "loadSeconds": 0.0119342,
+        "promptTokens": 5555,
+        "outputTokens": 105
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "The Legend of the White Snake",
+            "year": 2021,
+            "confidence": 0.95,
+            "evidence": "The actors, including Liu Yifei and Wang Yibo, are recognizable from this 2021 Chinese fantasy drama. The costumes, setting, and visual style match the production."
+          }
+        ],
+        "reason_if_unidentified": ""
+      }
+    },
+    {
+      "case": "cupertino",
+      "labelStatus": "caption-corroborated",
+      "evaluation": "unscored",
+      "seconds": 11.067,
+      "metrics": {
+        "loadSeconds": 0.0165229,
+        "promptTokens": 5535,
+        "outputTokens": 151
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "The Dropout",
+            "year": 2022,
+            "confidence": 0.98,
+            "evidence": "The actor in the frames is identifiable as Sebastian Stan, who plays the role of the co-founder of the company in the series. The woman is identifiable as Amanda Seyfried, who plays the role of the co-founder. The company name 'S-TALK' is visible on the building, which is a fictional company in the series. The plot summary 'He got fired from the company he co-founded' matches the plot of the series."
+          }
+        ],
+        "reason_if_unidentified": ""
+      }
+    }
+  ]
+}

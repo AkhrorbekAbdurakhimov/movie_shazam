@@ -1,0 +1,64 @@
+{
+  "date": "2026-12-09",
+  "provider": "hybrid",
+  "geminiModel": "gemini-3.6-flash",
+  "ollama": "0.40.20",
+  "ollamaModel": "gemma3:4b",
+  "pipeline": "Original video input, temporarily restored for comparison: previous stream choice, 720-pixel excerpt box, uncropped frames.",
+  "mode": "visual-only",
+  "note": "Single runs. Expected titles, captions and the confirmed-link registry were withheld from the models.",
+  "cases": [
+    {
+      "wallSeconds": 133,
+      "case": "glass-onion-2022",
+      "mode": "visual-only",
+      "excerpt": {
+        "startSeconds": 0,
+        "endSeconds": 72.142948,
+        "trimmed": false
+      },
+      "expectedTitle": "Glass Onion: A Knives Out Mystery",
+      "expectedYear": 2022,
+      "outcome": "correct",
+      "candidateOutcome": "correct",
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Glass Onion: A Knives Out Mystery",
+            "year": 2022,
+            "confidence": 0.98,
+            "evidence": "Dave Bautista plays Duke Cody solving the wooden puzzle box sent by Miles Bron at the beginning of the movie."
+          }
+        ],
+        "reason_if_unidentified": ""
+      }
+    },
+    {
+      "wallSeconds": 24,
+      "case": "cold-mountain-2003",
+      "mode": "visual-only",
+      "excerpt": {
+        "startSeconds": 0,
+        "endSeconds": 93,
+        "trimmed": false
+      },
+      "expectedTitle": "Cold Mountain",
+      "expectedYear": 2003,
+      "outcome": "correct",
+      "candidateOutcome": "correct",
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Cold Mountain",
+            "year": 2003,
+            "confidence": 0.99,
+            "evidence": "Recognisable actors Jude Law (Inman), Natalie Portman (Sara holding her baby Ethan), and Nicole Kidman (Ada Monroe in the black hat in the snow) in the Civil War era film Cold Mountain (2003)."
+          }
+        ],
+        "reason_if_unidentified": ""
+      }
+    }
+  ]
+}

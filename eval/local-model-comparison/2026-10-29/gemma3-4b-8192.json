@@ -1,0 +1,144 @@
+{
+  "model": "gemma3:4b",
+  "context": 8192,
+  "cases": [
+    {
+      "case": "india-story",
+      "labelStatus": "user-confirmed",
+      "evaluation": "wrong",
+      "seconds": 10.352,
+      "metrics": {
+        "loadSeconds": 3.46854,
+        "promptTokens": 1735,
+        "outputTokens": 181
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Zindagi Gulzar",
+            "year": 2014,
+            "confidence": 1,
+            "evidence": "The frames show a recognisable actor, Mohaan Ali, in traditional clothing (a white kurta and trousers) alongside a woman in a saree. The setting is a rural landscape with fields. The subtitles 'Dehgon achchi haqiqatni aytdi...' and the ASL kino watermark are present. This aligns with the known visuals and cast of 'Zindagi Gulzar'."
+          }
+        ],
+        "reason_if_unidentified": "The visual elements (clothing, setting, and actors) strongly suggest 'Zindagi Gulzar'. The subtitles and watermark further support this identification."
+      }
+    },
+    {
+      "case": "rejected-unfaithful",
+      "labelStatus": "user-rejected",
+      "evaluation": "different-unverified-title",
+      "seconds": 6.3,
+      "metrics": {
+        "loadSeconds": 0.0147386,
+        "promptTokens": 1735,
+        "outputTokens": 141
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Uncut Gems",
+            "year": 2019,
+            "confidence": 1,
+            "evidence": "The actor in the grey tank top is Adam Sandler. The dialogue 'For what? Intimacy' and 'No, because it's insane' are present. The overall tone and visual style align with the film."
+          }
+        ],
+        "reason_if_unidentified": "The footage shows Adam Sandler in a scene from 'Uncut Gems'. The dialogue and his appearance are definitive."
+      }
+    },
+    {
+      "case": "pain-and-gain",
+      "labelStatus": "provisional",
+      "evaluation": "unscored",
+      "seconds": 6.554,
+      "metrics": {
+        "loadSeconds": 0.0115772,
+        "promptTokens": 1735,
+        "outputTokens": 169
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Fast & Furious 9",
+            "year": 2021,
+            "confidence": 1,
+            "evidence": "The presence of Dwayne 'The Rock' Johnson, the red basketball jersey, the gun display, and the overall setting strongly suggest this film. The 'Team Lock' branding is also consistent with the franchise."
+          }
+        ],
+        "reason_if_unidentified": "The scene depicts a firearms store setting, featuring Dwayne Johnson and Jason Statham, which aligns with the 'Fast & Furious' franchise. The specific details – the red jersey, the gun display, and the 'Team Lock' branding – are strong indicators."
+      }
+    },
+    {
+      "case": "narnia",
+      "labelStatus": "provisional",
+      "evaluation": "unscored",
+      "seconds": 6.928,
+      "metrics": {
+        "loadSeconds": 0.0091682,
+        "promptTokens": 1735,
+        "outputTokens": 207
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "The Lion, the Witch and the Wardrobe",
+            "year": 2005,
+            "confidence": 0.95,
+            "evidence": "The presence of a large, adult lion (Aslan) is a key indicator. The overall aesthetic and the young girl in a dark-colored garment are also consistent with this film. The text 'Kechga ko'rish uchun Ajoyib film' and 'Kino kodi:1607' are likely captions in a non-English language."
+          }
+        ],
+        "reason_if_unidentified": "The frames show a young girl and a large lion, which is consistent with 'The Lion, the Witch and the Wardrobe'. The captions are in a language other than English, and the 'Kino kodi' text is likely a video code."
+      }
+    },
+    {
+      "case": "historical-185",
+      "labelStatus": "unknown",
+      "evaluation": "unscored",
+      "seconds": 6.64,
+      "metrics": {
+        "loadSeconds": 0.0197966,
+        "promptTokens": 1735,
+        "outputTokens": 165
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "The Khan",
+            "year": 2015,
+            "confidence": 1,
+            "evidence": "The frames show Wu Jing, a recognisable actor, in a historical costume with a distinctive fur hat. The setting appears to be a Central Asian nomadic environment, consistent with the plot of 'The Khan', a Chinese historical action film set in the 13th century."
+          }
+        ],
+        "reason_if_unidentified": "The frames show a group of people in traditional clothing and hats, set in a desert-like environment. Without further identifying details, it is difficult to pinpoint the specific film or series."
+      }
+    },
+    {
+      "case": "cupertino",
+      "labelStatus": "caption-corroborated",
+      "evaluation": "unscored",
+      "seconds": 6.77,
+      "metrics": {
+        "loadSeconds": 0.0167867,
+        "promptTokens": 1735,
+        "outputTokens": 179
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Succession",
+            "year": 2018,
+            "confidence": 1,
+            "evidence": "The frames show Brian Cox (Logan Roy) and Sarah Snook (Shiv Roy) in scenes depicting the aftermath of Logan Roy's firing from his company. The building in the background matches the One High Line building in New York City, frequently used in 'Succession'. The subtitles confirm the storyline."
+          }
+        ],
+        "reason_if_unidentified": "The frames show a contemporary setting with a recognizable actor (Brian Cox) and a storyline involving a company founder being fired. However, without further visual cues or subtitles, it is difficult to definitively identify the film or series."
+      }
+    }
+  ]
+}

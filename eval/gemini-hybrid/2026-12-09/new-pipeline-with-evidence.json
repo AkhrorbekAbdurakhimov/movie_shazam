@@ -1,0 +1,88 @@
+{
+  "date": "2026-12-09",
+  "provider": "hybrid",
+  "geminiModel": "gemini-3.6-flash",
+  "ollama": "0.40.20",
+  "ollamaModel": "gemma3:4b",
+  "pipeline": "Video input after the 2026-12-09 changes: 720p-class stream choice, 10 fps excerpt within a 1280-pixel box, frames cropped to the film for vision.",
+  "mode": "visual-with-local-evidence",
+  "note": "Single runs. Expected titles, captions and the confirmed-link registry were withheld from the models.",
+  "cases": [
+    {
+      "wallSeconds": 51,
+      "case": "glass-onion-2022",
+      "mode": "visual-with-local-evidence",
+      "excerpt": {
+        "startSeconds": 0,
+        "endSeconds": 72.145805,
+        "trimmed": false
+      },
+      "sceneBox": {
+        "x": 0,
+        "y": 0.2354,
+        "width": 1,
+        "height": 0.5292
+      },
+      "expectedTitle": "Glass Onion: A Knives Out Mystery",
+      "expectedYear": 2022,
+      "outcome": "correct",
+      "candidateOutcome": "correct",
+      "evidence": {
+        "ocrLineCount": 26,
+        "speechSegmentCount": 17,
+        "language": "az",
+        "warnings": []
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Glass Onion: A Knives Out Mystery",
+            "year": 2022,
+            "confidence": 0.98,
+            "evidence": "Dave Bautista is visible in the kitchen scene interacting with the intricate wooden puzzle box (Miles Bron's invitation box containing various puzzles like tic-tac-toe/FOX, Chinese checkers, and a stereogram) sent to the main characters."
+          }
+        ],
+        "reason_if_unidentified": ""
+      }
+    },
+    {
+      "wallSeconds": 28,
+      "case": "cold-mountain-2003",
+      "mode": "visual-with-local-evidence",
+      "excerpt": {
+        "startSeconds": 0,
+        "endSeconds": 93,
+        "trimmed": false
+      },
+      "sceneBox": {
+        "x": 0,
+        "y": 0.3156,
+        "width": 1,
+        "height": 0.4813
+      },
+      "expectedTitle": "Cold Mountain",
+      "expectedYear": 2003,
+      "outcome": "correct",
+      "candidateOutcome": "correct",
+      "evidence": {
+        "ocrLineCount": 8,
+        "speechSegmentCount": 32,
+        "language": "en",
+        "warnings": []
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Cold Mountain",
+            "year": 2003,
+            "confidence": 0.98,
+            "evidence": "Recognisable actors Jude Law (Inman), Natalie Portman (Sara, holding her baby Ethan), and Nicole Kidman (Ada Monroe) appearing in scenes from Anthony Minghella's 2003 Civil War film Cold Mountain."
+          }
+        ],
+        "reason_if_unidentified": ""
+      }
+    }
+  ]
+}

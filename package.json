@@ -1,0 +1,33 @@
+{
+  "name": "movie-shazam",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Telegram bot that identifies a movie from a screenshot or clip",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "tsx --test src/services/*.test.ts",
+    "eval": "tsx src/evaluate.ts",
+    "evidence": "tsx src/evidence.ts",
+    "setup:local": "tsx tools/setup-local.ts",
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "identify": "tsx src/cli.ts",
+    "check": "tsx src/check.ts"
+  },
+  "dependencies": {
+    "dotenv": "^17.2.3",
+    "grammy": "^1.39.1",
+    "tesseract.js": "^7.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.9.2",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}

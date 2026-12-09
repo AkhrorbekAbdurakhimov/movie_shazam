@@ -1,0 +1,35 @@
+[
+  {
+    "id": "india-story-2026",
+    "clipUrl": "https://www.instagram.com/p/Dey836BI1VC/",
+    "expectedTitle": "The India Story",
+    "expectedYear": 2026,
+    "aliases": ["Hindiston tarixi", "Adolat izlagan ota"],
+    "tmdbId": 1682974,
+    "labelSource": "User identified this clip; original title and release year corroborated against the linked page and TMDB.",
+    "referenceUrl": "https://asilmedia.org/18660-adolat-izlagan-ota-2026-uzbek-tilida-ozbekcha-tarjima-kino-full-hd-tas-ix-skachat.html",
+    "baseline": "Previous local guesses were wrong; updated hybrid mode abstained. Correct recognition has not yet been demonstrated. As of 2026-12-09, Instagram refuses anonymous access to this post, so the clip cannot be downloaded without a login."
+  },
+  {
+    "id": "glass-onion-2022",
+    "clipUrl": "https://www.instagram.com/p/Debp8JSuCNq/",
+    "expectedTitle": "Glass Onion: A Knives Out Mystery",
+    "expectedYear": 2022,
+    "aliases": ["Glass Onion", "Knives Out 2", "Qinidan chiqqan pichoqlar 2"],
+    "tmdbId": 661374,
+    "labelSource": "Project owner corrected the bot's Matrix (1999) suggestion to Knives Out 2 / Glass Onion. Canonical title, year and English alternate titles verified using TMDB.",
+    "referenceUrl": "https://www.themoviedb.org/movie/661374",
+    "baseline": "Hybrid outage fallback incorrectly displayed The Matrix (1999). A fresh blind local-only Gemma 3 4B run reproduced The Matrix (1999), confidence 0.95, and exited with outcome wrong. Saved correction and caption-alias resolution must not be counted as blind visual recognition. On 2026-12-09, hybrid mode with gemini-3.6-flash identified it correctly and blind (0.98) in visual-only and local-evidence runs, with both the original and the new video pipeline; see docs/superpowers/gemini-hybrid-eval-2026-12-09.md. Single runs, not a benchmark."
+  },
+  {
+    "id": "cold-mountain-2003",
+    "clipUrl": "https://www.instagram.com/p/DeHYPw7pKN8/",
+    "expectedTitle": "Cold Mountain",
+    "expectedYear": 2003,
+    "aliases": [],
+    "tmdbId": 2289,
+    "labelSource": "Project owner confirmed the caption-sourced Cold Mountain result for this clip.",
+    "referenceUrl": "https://www.themoviedb.org/movie/2289",
+    "baseline": "Caption lookup succeeded and was confirmed by the owner. The earlier evidence-assisted local-only Gemma run guessed The Sixth Sense (1999), wrong. On 2026-12-09, hybrid mode with gemini-3.6-flash identified it correctly and blind (0.98-0.99) in visual-only and local-evidence runs, with both the original and the new video pipeline; see docs/superpowers/gemini-hybrid-eval-2026-12-09.md. Single runs, not a benchmark."
+  }
+]

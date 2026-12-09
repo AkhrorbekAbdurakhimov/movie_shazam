@@ -1,0 +1,144 @@
+{
+  "model": "gemma3:4b",
+  "context": 4096,
+  "cases": [
+    {
+      "case": "india-story",
+      "labelStatus": "user-confirmed",
+      "evaluation": "wrong",
+      "seconds": 6.678,
+      "metrics": {
+        "loadSeconds": 0.0241527,
+        "promptTokens": 1735,
+        "outputTokens": 171
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Dushman",
+            "year": 2019,
+            "confidence": 1,
+            "evidence": "The frames show actors who appear to be Naseeruddin Shah and Tisca Chopra, dressed in traditional clothing in a rural setting. The subtitles 'Dehgon achchi haqiqatni aytdi...' and the ASL kino watermark are consistent with the TV series 'Dushman'."
+          }
+        ],
+        "reason_if_unidentified": "The frames show a rural setting with actors in traditional clothing, but without clear visual cues to identify a specific film or TV series. The subtitles and watermark provide a strong indication of 'Dushman'."
+      }
+    },
+    {
+      "case": "rejected-unfaithful",
+      "labelStatus": "user-rejected",
+      "evaluation": "repeated-rejected-title",
+      "seconds": 2.252,
+      "metrics": {
+        "loadSeconds": 0.0184949,
+        "promptTokens": 1735,
+        "outputTokens": 145
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Unfaithful",
+            "year": 2002,
+            "confidence": 1,
+            "evidence": "The actor Idris Elba is clearly visible in multiple frames. The dialogue 'For what? Intimacy' and 'No, because it’s insane' are consistent with the film. The setting and the female actress (Golshifteh Farahani) are also strongly indicative of 'Unfaithful'."
+          }
+        ],
+        "reason_if_unidentified": "Unable to confidently identify the film based on the provided frames."
+      }
+    },
+    {
+      "case": "pain-and-gain",
+      "labelStatus": "provisional",
+      "evaluation": "unscored",
+      "seconds": 6.426,
+      "metrics": {
+        "loadSeconds": 0.0086733,
+        "promptTokens": 1735,
+        "outputTokens": 135
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Fast & Furious 9",
+            "year": 2021,
+            "confidence": 1,
+            "evidence": "The presence of Dwayne 'The Rock' Johnson, the red basketball jersey, the gun display, and the overall setting strongly suggest this film. The 'Team Lock' branding is also consistent with the franchise."
+          }
+        ],
+        "reason_if_unidentified": "The scene is consistent with the style and characters of 'Fast & Furious 9'."
+      }
+    },
+    {
+      "case": "narnia",
+      "labelStatus": "provisional",
+      "evaluation": "unscored",
+      "seconds": 6.999,
+      "metrics": {
+        "loadSeconds": 0.01866,
+        "promptTokens": 1735,
+        "outputTokens": 221
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "The Lion, the Witch and the Wardrobe",
+            "year": 2005,
+            "confidence": 0.95,
+            "evidence": "The presence of a young girl (Lucy Pevensie) and a large lion (Aslan) in a wooded, fantastical setting is highly indicative of 'The Lion, the Witch and the Wardrobe'. The colour grade and overall aesthetic align with the film's visual style. The text 'Kechga ko'rish uchun Ajoyib film' and 'Kino kodi:1607' are likely unrelated captions or watermarks."
+          }
+        ],
+        "reason_if_unidentified": "The images show a young girl in a fantastical forest setting with a large lion. While several fantasy films feature similar elements, the specific visual style and the presence of the lion strongly suggest 'The Lion, the Witch and the Wardrobe'."
+      }
+    },
+    {
+      "case": "historical-185",
+      "labelStatus": "unknown",
+      "evaluation": "unscored",
+      "seconds": 6.505,
+      "metrics": {
+        "loadSeconds": 0.0257013,
+        "promptTokens": 1735,
+        "outputTokens": 149
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "The Khan",
+            "year": 2015,
+            "confidence": 1,
+            "evidence": "The frames show actor Lee Byung-hun in distinctive costumes and headwear, consistent with the series 'The Khan'. The setting and overall aesthetic align with the show's depiction of 13th-century Mongolia."
+          }
+        ],
+        "reason_if_unidentified": "The frames show a historical drama with a large cast in period costumes. Without further identifying details, it is difficult to pinpoint the specific film or series."
+      }
+    },
+    {
+      "case": "cupertino",
+      "labelStatus": "caption-corroborated",
+      "evaluation": "unscored",
+      "seconds": 6.983,
+      "metrics": {
+        "loadSeconds": 0.0119154,
+        "promptTokens": 1735,
+        "outputTokens": 193
+      },
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Succession",
+            "year": 2018,
+            "confidence": 1,
+            "evidence": "The frames show Brian Cox (Logan Roy) and Sarah Snook (Shiv Roy) in scenes depicting the aftermath of Logan Roy's firing from his company. The building in the background matches the One Night Oak building used in Succession. The subtitles confirm the storyline."
+          }
+        ],
+        "reason_if_unidentified": "The frames show a scene with a recognizable actor (Brian Cox) and a recognizable actress (Sarah Snook) in a modern office setting. The subtitles confirm the storyline of a company firing. However, without further visual details or confirmation of the actors' involvement in a specific film, it is difficult to identify the film with certainty."
+      }
+    }
+  ]
+}

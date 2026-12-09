@@ -1,0 +1,11 @@
+# Dialogue and subtitle evidence
+
+The user approved implementing the recommendations: withhold unsupported local movie cards, extract speech and readable subtitles locally, use those clues for candidate retrieval, and evaluate confirmed clips without conflating caption lookup with recognition. They previously delegated implementation choices; continue without another approval gate. No commits, pushes or deployment are authorized.
+
+Use Whisper.cpp's official Windows CPU executable with a downloaded multilingual small model, and Tesseract.js with local English and Uzbek data. This avoids a Python installation and cloud inference charges. Runtime must not download models or call additional cloud services. Audio processing takes the first 60 seconds, 16 kHz mono PCM, of an already validated <=120-second clip. Missing audio, models, failed OCR or transcription must degrade to empty evidence and leave media cleanup intact. Bound worker/process time, output size, and prompt text. Keep model assets ignored by Git.
+
+Caption/confirmed-source paths remain first. Unresolved media gets local OCR and speech evidence. A local, owner-supplied subtitle manifest may provide candidate titles from distinctive exact dialogue matches; empty or ambiguous catalogs yield no title. Validate the selected title/year/id against TMDB and label it subtitle-sourced, not visually verified. Pass remaining bounded observations as untrusted evidence to the existing configured vision providers. No new paid API or automatic web search is introduced. Local-only results and outage fallback may be retained for diagnostics but must not publish movie cards solely on model confidence.
+
+Subtitle files must stay within the manifest directory, including resolved symlinks. Bound catalog size, bytes, and matches. Do not seed the catalog with the expected answers of the evaluation cases. Exact matching favors precision and will miss dubbed or inaccurately transcribed dialogue. An empty subtitle catalog is an explicit limitation, not a successful retrieval result.
+
+Verify with failing regression tests first, the complete suite/build, real offline OCR/ASR runs on the three user-confirmed clips, and independent final review. Record extraction quality and lookup outcomes separately; unknown transcription quality and abstention are not correct recognition.

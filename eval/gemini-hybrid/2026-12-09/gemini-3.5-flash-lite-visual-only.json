@@ -1,0 +1,72 @@
+{
+  "date": "2026-12-09",
+  "provider": "hybrid",
+  "geminiModel": "gemini-3.5-flash-lite",
+  "geminiFallbackModel": "",
+  "ollama": "0.40.20",
+  "ollamaModel": "gemma3:4b",
+  "pipeline": "Video input after the 2026-12-09 changes. The fallback model was run as the main model, with no further fallback, to check the full request and its recognition.",
+  "mode": "visual-only",
+  "note": "Single runs. Expected titles, captions and the confirmed-link registry were withheld from the models.",
+  "cases": [
+    {
+      "wallSeconds": 29,
+      "case": "glass-onion-2022",
+      "mode": "visual-only",
+      "excerpt": {
+        "startSeconds": 0,
+        "endSeconds": 72.145805,
+        "trimmed": false
+      },
+      "sceneBox": {
+        "x": 0,
+        "y": 0.2354,
+        "width": 1,
+        "height": 0.5292
+      },
+      "expectedTitle": "Glass Onion: A Knives Out Mystery",
+      "expectedYear": 2022,
+      "outcome": "unidentified",
+      "candidateOutcome": "unidentified",
+      "result": {
+        "identified": false,
+        "candidates": [],
+        "reason_if_unidentified": "The frames show AI-generated video content featuring abstract board games and fictional scenes, not a real movie or TV series.",
+        "model": "gemini-3.5-flash-lite"
+      }
+    },
+    {
+      "wallSeconds": 26,
+      "case": "cold-mountain-2003",
+      "mode": "visual-only",
+      "excerpt": {
+        "startSeconds": 0,
+        "endSeconds": 93,
+        "trimmed": false
+      },
+      "sceneBox": {
+        "x": 0,
+        "y": 0.3156,
+        "width": 1,
+        "height": 0.4813
+      },
+      "expectedTitle": "Cold Mountain",
+      "expectedYear": 2003,
+      "outcome": "correct",
+      "candidateOutcome": "correct",
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Cold Mountain",
+            "year": 2003,
+            "confidence": 0.95,
+            "evidence": "Frames show Jude Law and Natalie Portman, and Nicole Kidman in Cold Mountain."
+          }
+        ],
+        "reason_if_unidentified": "",
+        "model": "gemini-3.5-flash-lite"
+      }
+    }
+  ]
+}

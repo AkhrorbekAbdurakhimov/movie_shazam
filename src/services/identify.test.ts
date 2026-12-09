@@ -1,0 +1,231 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { identifyFromFrames } from "./identify.js";
+import { canPublishIdentification } from "./publication.js";
+
+const frame = { base64: "aGVsbG8=", mediaType: "image/jpeg" as const };
+const result = (confidence: number) => ({ identified: true, candidates: [{ title: "Example", year: 2000, confidence, evidence: "A distinctive scene" }], reason_if_unidentified: "" });
+
+test("provider routing, schema validation, and failure fallback", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = { ...process.env };
+  const calls: Array<{ url: string; body: any }> = [];
+  let localResult: unknown = result(0.95);
+  let geminiStatus = 200;
+  let localFails = false;
+  let finishReason = "STOP";
+  let remoteResult: unknown = result(0.85);
+  let transientFailures = 0;
+  let ollamaGate: Promise<void> | undefined;
+  let onGeminiRequest: (() => void) | undefined;
+  let ollamaHangs = false;
+  let ollamaSignal: AbortSignal | undefined;
+  const FALLBACK = "fallback-model";
+  let fallbackStatus = 200;
+  let fallbackResult: unknown = result(0.95);
+  process.env.IDENTIFICATION_PROVIDER = "hybrid";
+  process.env.GEMINI_API_KEY = "test-key";
+  process.env.OLLAMA_URL = "http://127.0.0.1:11434";
+  process.env.GEMINI_FALLBACK_MODEL = ""; // Off unless a test turns it on.
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const body = JSON.parse(String(init?.body));
+    calls.push({ url, body });
+    if (url.includes("/api/chat")) {
+      ollamaSignal = init?.signal ?? undefined;
+      if (ollamaHangs) await new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason)));
+      if (ollamaGate) await ollamaGate;
+      if (localFails) throw new Error("offline");
+      return Response.json({ message: { content: JSON.stringify(localResult) }, done_reason: "stop" });
+    }
+    onGeminiRequest?.();
+    if (url.includes(`/models/${FALLBACK}:`)) {
+      return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(fallbackResult) }] } }] }, { status: fallbackStatus });
+    }
+    if (transientFailures-- > 0) return Response.json({}, { status: 503 });
+    return Response.json({ candidates: [{ finishReason, content: { parts: [{ text: JSON.stringify(remoteResult) }] } }] }, { status: geminiStatus });
+  };
+  try {
+    await t.test("confident local result still receives an independent check", async () => {
+      calls.length = 0;
+      assert.equal((await identifyFromFrames([frame, frame], "clue")).candidates[0]?.confidence, 0.85);
+      assert.equal(calls.length, 2);
+      assert.equal(calls[0]!.body.messages[1].images.length, 2);
+      assert.match(calls[0]!.body.messages[1].content, /clue/);
+    });
+    await t.test("uncertain local result invokes Gemini with images and schema", async () => {
+      calls.length = 0; localResult = result(0.5);
+      assert.equal((await identifyFromFrames([frame])).candidates[0]?.confidence, 0.85);
+      assert.equal(calls.length, 2);
+      assert.equal(calls[1]!.body.contents[0].parts[0].inlineData.mimeType, "image/jpeg");
+      assert.ok(calls[1]!.body.generationConfig.responseJsonSchema);
+    });
+    await t.test("quota exhaustion keeps local diagnostics but publishes no guess and never retries quota", async () => {
+      calls.length = 0;
+      geminiStatus = 429;
+      const fallback = await identifyFromFrames([frame]);
+      assert.equal(fallback.tentative, true);
+      assert.equal(canPublishIdentification(fallback), false);
+      assert.equal(calls.filter(call => call.url.includes("generativelanguage")).length, 1);
+    });
+    await t.test("exhausted Gemini 503 uses the existing local result as an unverified suggestion", async () => {
+      calls.length = 0;
+      geminiStatus = 503;
+      const fallback = await identifyFromFrames([frame]);
+      assert.equal(fallback.candidates[0]?.title, "Example");
+      assert.equal((fallback as typeof fallback & { tentative?: boolean }).tentative, true);
+      assert.equal(canPublishIdentification(fallback), false, "outage guesses must not produce a movie card");
+      assert.equal(calls.filter(call => call.url.includes("/api/chat")).length, 1);
+      geminiStatus = 200;
+    });
+    await t.test("local abstention stays empty during a Gemini outage", async () => {
+      geminiStatus = 503;
+      localResult = { identified: false, candidates: [], reason_if_unidentified: "Unknown scene" };
+      const fallback = await identifyFromFrames([frame]);
+      assert.equal(fallback.identified, false);
+      assert.deepEqual(fallback.candidates, []);
+      geminiStatus = 200;
+      localResult = result(0.5);
+    });
+    await t.test("both providers unavailable still reports a service error", async () => {
+      geminiStatus = 503; localFails = true;
+      await assert.rejects(identifyFromFrames([frame]), /temporarily unavailable/);
+      geminiStatus = 200; localFails = false;
+    });
+    await t.test("one temporary server failure is retried successfully", async () => {
+      calls.length = 0;
+      transientFailures = 1;
+      assert.equal((await identifyFromFrames([frame])).candidates[0]?.confidence, 0.85);
+      assert.equal(calls.filter(call => call.url.includes("generativelanguage")).length, 2);
+    });
+    await t.test("a strong Gemini match is not vetoed by a conflicting local guess", async () => {
+      localResult = result(0.95); geminiStatus = 200;
+      remoteResult = { ...result(0.95), candidates: [{ ...result(0.95).candidates[0], title: "Different film" }] };
+      assert.equal((await identifyFromFrames([frame])).candidates[0]?.title, "Different film");
+      remoteResult = result(0.85);
+    });
+    await t.test("a weaker conflicting Gemini candidate is withheld", async () => {
+      remoteResult = { ...result(0.85), candidates: [{ ...result(0.85).candidates[0], title: "Different film" }] };
+      assert.equal((await identifyFromFrames([frame])).identified, false);
+      remoteResult = result(0.85);
+    });
+    await t.test("local outage can use Gemini", async () => {
+      geminiStatus = 200; localFails = true;
+      remoteResult = result(0.95);
+      assert.equal((await identifyFromFrames([frame])).candidates[0]?.confidence, 0.95);
+      remoteResult = result(0.85);
+      localFails = false;
+    });
+    await t.test("Gemini abstention overrides a confident local hallucination", async () => {
+      localResult = result(0.95);
+      remoteResult = { identified: false, candidates: [], reason_if_unidentified: "Not enough evidence" };
+      assert.equal((await identifyFromFrames([frame])).identified, false);
+      remoteResult = result(0.85);
+    });
+    await t.test("invalid confidence triggers fallback rather than trusting malformed data", async () => {
+      localResult = result(2);
+      remoteResult = result(0.95);
+      assert.equal((await identifyFromFrames([frame])).candidates[0]?.confidence, 0.95);
+      remoteResult = result(0.85);
+    });
+    await t.test("local-only mode never calls Gemini", async () => {
+      calls.length = 0; process.env.IDENTIFICATION_PROVIDER = "ollama"; localResult = result(0.2);
+      assert.equal((await identifyFromFrames([frame])).candidates[0]?.confidence, 0.2);
+      assert.equal(calls.length, 1);
+    });
+    await t.test("even a highly confident local-only answer is diagnostic, not publishable", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "ollama"; localResult = result(1);
+      const answer = await identifyFromFrames([frame]);
+      assert.equal(answer.candidates[0]?.title, "Example");
+      assert.equal(canPublishIdentification(answer), false);
+    });
+    await t.test("Gemini-only mode reports quota errors and incomplete responses", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; geminiStatus = 429;
+      await assert.rejects(identifyFromFrames([frame]), /quota reached/);
+      geminiStatus = 200; finishReason = "MAX_TOKENS";
+      await assert.rejects(identifyFromFrames([frame]), /incomplete/);
+      finishReason = "STOP";
+    });
+    await t.test("hybrid without verifier withholds the local guess", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "hybrid"; delete process.env.GEMINI_API_KEY;
+      assert.equal((await identifyFromFrames([frame])).identified, false);
+      localFails = true;
+      await assert.rejects(identifyFromFrames([frame]), /Start Ollama/);
+    });
+    await t.test("empty input is rejected", async () => {
+      await assert.rejects(identifyFromFrames([]), /no frames/);
+    });
+    await t.test("contradictory provider output is an abstention, not a service error", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_API_KEY = "test-key"; geminiStatus = 200;
+      remoteResult = { identified: false, candidates: result(0.95).candidates, reason_if_unidentified: "Not sure" };
+      const guessed = await identifyFromFrames([frame]);
+      assert.equal(guessed.identified, false);
+      assert.deepEqual(guessed.candidates, [], "guesses without a claim of identification are discarded");
+      remoteResult = { identified: true, candidates: [], reason_if_unidentified: "" };
+      const empty = await identifyFromFrames([frame]);
+      assert.equal(empty.identified, false);
+      assert.equal(canPublishIdentification(empty), false);
+      remoteResult = result(0.85);
+    });
+    await t.test("Ollama and Gemini run at the same time", { timeout: 5_000 }, async () => {
+      process.env.IDENTIFICATION_PROVIDER = "hybrid"; localFails = false; localResult = result(0.85); remoteResult = result(0.85);
+      // A sequential implementation deadlocks here: Ollama answers only once Gemini has been asked.
+      let release!: () => void;
+      ollamaGate = new Promise(resolve => { release = resolve; });
+      onGeminiRequest = () => release();
+      try {
+        const answer = await identifyFromFrames([frame]);
+        assert.equal(answer.identified, true, "the local answer still supports a weaker Gemini candidate");
+      } finally { ollamaGate = undefined; onGeminiRequest = undefined; }
+    });
+    await t.test("a decisive Gemini answer cancels the unneeded local request", { timeout: 5_000 }, async () => {
+      remoteResult = result(0.95); ollamaHangs = true;
+      try {
+        assert.equal((await identifyFromFrames([frame])).candidates[0]?.confidence, 0.95);
+        assert.equal(ollamaSignal?.aborted, true, "the local GPU is freed for the next request");
+      } finally { ollamaHangs = false; remoteResult = result(0.85); }
+    });
+    const geminiModels = () => calls.filter(call => call.url.includes("generativelanguage")).map(call => call.url.includes(FALLBACK) ? "fallback" : "main");
+    await t.test("a spent quota is answered by the fallback model, without retrying the spent one", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "hybrid"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      localFails = false; geminiStatus = 429; calls.length = 0;
+      const answer = await identifyFromFrames([frame]);
+      assert.equal(answer.model, FALLBACK, "evaluations can tell which model answered");
+      assert.equal(canPublishIdentification(answer), true);
+      assert.deepEqual(geminiModels(), ["main", "fallback"]);
+    });
+    await t.test("an overloaded main model falls back after its one retry", async () => {
+      geminiStatus = 503; calls.length = 0;
+      assert.equal((await identifyFromFrames([frame])).model, FALLBACK);
+      assert.deepEqual(geminiModels(), ["main", "main", "fallback"]);
+    });
+    await t.test("a fallback answer meets the same publication rules", async () => {
+      geminiStatus = 429; localResult = result(0.85);
+      fallbackResult = { ...result(0.85), candidates: [{ ...result(0.85).candidates[0], title: "Different film" }] };
+      assert.equal((await identifyFromFrames([frame])).identified, false, "a weaker answer still needs local agreement");
+      fallbackResult = result(0.95);
+    });
+    await t.test("when both models are unavailable, outage handling is unchanged", async () => {
+      geminiStatus = 429; fallbackStatus = 429; localResult = result(0.95);
+      const answer = await identifyFromFrames([frame]);
+      assert.equal(answer.tentative, true);
+      assert.equal(canPublishIdentification(answer), false);
+      process.env.IDENTIFICATION_PROVIDER = "gemini";
+      await assert.rejects(identifyFromFrames([frame]), /quota reached/);
+      fallbackStatus = 200;
+    });
+    await t.test("a bad request or a disabled fallback never calls the second model", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; geminiStatus = 400; calls.length = 0;
+      await assert.rejects(identifyFromFrames([frame]), /Gemini HTTP 400/);
+      assert.deepEqual(geminiModels(), ["main"], "a bad request is not an outage");
+      geminiStatus = 429; process.env.GEMINI_FALLBACK_MODEL = ""; calls.length = 0;
+      await assert.rejects(identifyFromFrames([frame]), /quota reached/);
+      assert.deepEqual(geminiModels(), ["main"]);
+      geminiStatus = 200;
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const key of Object.keys(process.env)) if (!(key in originalEnv)) delete process.env[key];
+    Object.assign(process.env, originalEnv);
+  }
+});

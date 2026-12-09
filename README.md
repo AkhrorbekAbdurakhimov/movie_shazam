@@ -1,0 +1,328 @@
+# 🎬 Movie Shazam
+
+A Telegram bot that identifies a film from a screenshot, short video, or public Instagram / YouTube link.
+
+Send it a frame from a clip you saw on Instagram, TikTok or YouTube Shorts, and it
+replies with the title, year, rating, cast, plot, trailer and where to stream it.
+
+## How it works
+
+```
+screenshot / video / link
+  1. confirmed-link registry            ─┐
+  2. post caption "Title (Year)"         │
+  3. local OCR + Whisper → subtitles     ├─→ strict TMDB check → reply
+  4. Ollama + Gemini, at the same time  ─┘
+     (frames cropped to the film; Gemini answers independently)
+```
+
+The first step that finds a title wins, and each reply says which source it came from.
+
+There is no scene database. Identification leans on a vision model that already
+knows films, rather than an index of frames you would have to build and host.
+The model is asked to report its own confidence, and answers below 0.75 are
+withheld rather than presented as matches.
+
+## Setup
+
+Requires Node 22+.
+
+For videos, install `ffmpeg` (including `ffprobe`) and `yt-dlp` on the host and
+make all three commands available on PATH. See the [yt-dlp installation guide](https://github.com/yt-dlp/yt-dlp#installation).
+Screenshots work without these tools.
+
+On Windows, the bot also finds tools in `%LOCALAPPDATA%\MovieShazam\bin`, so an
+older terminal PATH does not prevent video processing. For custom installations,
+set `YTDLP_PATH`, `FFMPEG_PATH`, and `FFPROBE_PATH` to full executable paths in `.env`.
+Restart the bot after changing these settings or its code.
+If the bot cannot access a user-profile installation, place the executables in
+`tools/bin/` inside this project and point the three `.env` paths there. This
+directory is ignored by Git. Startup runs each executable's version command and
+prints `ready` only after a successful launch.
+
+Send a screenshot (as a photo, or as a JPEG/PNG/WebP file up to 10 MB), a Telegram
+video, animation, video note, video document, Instagram Reel/post
+link, YouTube Shorts link, or YouTube video link. Longer videos automatically use
+their first two minutes; the bot notifies users when the known source is longer.
+Uploads and downloaded excerpts must be at most 20 MB. The bot extracts five frames
+and identifies them together. When the film sits inside black bars, as in most
+reposted reels, the frames sent to the vision providers are cropped to the film at
+source resolution. OCR still reads the full frames, so overlay captions remain
+available as text evidence. Links must be public; login, geographic restrictions,
+and platform download restrictions can prevent retrieval. Upload the clip instead
+when a link cannot be fetched. Public links request only the first 119.9 seconds,
+with a small muxing margin, preferring a 720p-class H.264/AAC stream. The excerpt is
+re-encoded at 10 fps inside a 1280-pixel box (a 720×1280 reel keeps its full size)
+with bounded H.264/AAC bitrate. Source
+files can be longer or larger than an excerpt; the bot does not reject a link just
+because the original exceeds two minutes or 20 MB. Live streams are rejected;
+downloads retain their 120-second wall timeout and final 20 MB file check.
+Uploaded files still have a strict 20 MB input limit. Their frame sampling stays
+within the first 120 seconds without re-encoding the entire upload. Speech still
+uses only the first 60 seconds. This selects the beginning of a video, not an
+automatically chosen middle scene. Diagnostics report the analyzed interval and
+original duration when available.
+
+This version runs at most two background jobs and one per user, rejecting excess
+requests with a retry message. Jobs are held in memory and are lost on restart.
+Temporary files are deleted after success or failure. A durable queue is still
+needed before running multiple bot processes or offering restart-safe processing.
+
+```bash
+npm install
+cp .env.example .env    # then fill in the tokens
+npm run check           # confirms each credential works
+npm run dev
+```
+
+Configure local Ollama and the following credentials:
+
+| Variable | Where to get it |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | [@BotFather](https://t.me/botfather) → `/newbot` |
+| `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/apikey) — required verification in hybrid mode |
+| `TMDB_ACCESS_TOKEN` | [TMDB API settings](https://www.themoviedb.org/settings/api) — the v4 **Read Access Token**, not the v3 key |
+
+## Identification providers and costs
+
+Before model recognition, the bot checks `data/confirmed-matches.json` for exact
+source links manually confirmed by the project owner. Those replies are labeled
+"Previously confirmed". This registry is separate from recognition evaluation.
+If the file is missing or cannot be parsed, the bot logs a warning and continues
+without it.
+Reviewed `captionAliases` in that file also resolve explicit translated caption
+titles across posts when the year matches. These replies retain the caption-source
+disclaimer; a saved translation does not demonstrate visual recognition. TMDB movie
+aliases such as `Knives Out 2` require an exact entry in `alternative_titles` and
+the correct release year, with at most three candidate records checked. Ambiguous
+aliases remain unresolved. An exact movie title may be one year off TMDB's primary
+release year (festival versus theatrical dates) only when a single film with that
+title falls in that range; aliases and TV premiere years must match exactly.
+It then reads the public post caption. An explicit `Title (Year)` with an exact
+TMDB movie/TV match is reported as a caption-sourced title with the original-post
+link and a visual-verification disclaimer. No AI call is needed for these paths.
+Captions can be wrong; a catalog entry does not establish scene identity.
+Captions such as `Series: Episode (Year)` can also resolve through an exact series
+and episode-name match, using the episode's air year rather than the series premiere
+year. The reply shows the episode number and clearly labels the remaining details
+as series information. This lookup checks at most three exact-name series and three
+seasons per series starting in the given year or the preceding year; ambiguous,
+undated, or older-season matches remain unresolved. TMDB requests time out after
+10 seconds each. No AI request is needed when a caption match succeeds.
+
+For remaining clips, frames and the user's own clues are sent to the configured
+recognition providers. Free-form platform captions are excluded from this visual
+path because reposts often contain unrelated adverts. Movies and TV series are supported; TV metadata and links
+use TMDB's TV endpoints. Unrelated/ambiguous search results are withheld.
+
+Default `IDENTIFICATION_PROVIDER=hybrid`: ask Ollama and Gemini at the same time,
+without showing Gemini the local guess. The local request is cancelled when Gemini's
+answer does not need its support. Gemini candidates with self-reported confidence
+at least 0.90 may proceed to exact TMDB lookup even if the smaller local model
+disagrees. Weaker Gemini candidates need matching local title/year support. This
+heuristic prevents an unreliable local guess from vetoing a stronger result; it
+is not a calibrated accuracy guarantee. Gemini abstentions remain abstentions. A
+provider answer that claims identification without candidates, or lists candidates
+while abstaining, is treated as an abstention.
+After HTTP 429 or exhausted HTTP 500/502/503/504 retries, the bot asks
+`GEMINI_FALLBACK_MODEL` (default `gemini-3.5-flash`) once. Each Gemini model has
+its own free-tier quota, so the fallback can answer when the main model's quota is
+spent or the model is overloaded. Its answer must pass the same rules (0.90 alone, or
+local agreement), and the result records which model answered. Set
+`GEMINI_FALLBACK_MODEL=` (empty) to disable it. If the fallback is also unavailable,
+hybrid mode retains its local result for diagnostics. It does **not** publish a movie card from that guess,
+regardless of confidence. Explicit `ollama` mode also keeps local title guesses
+diagnostic; confirmed sources, caption matches and supported local subtitle
+matches can still return titles. If both vision providers fail, the bot reports an
+availability error. Gemini-only mode reports quota exhaustion explicitly.
+One retry is allowed for temporary HTTP 500/502/503/504 errors. A spent model's quota is never retried; no paid-provider fallback is used. Gemini 3/4 requests use low thinking to bound
+latency; requests time out after 90 seconds.
+Confidence is self-reported, not measured accuracy. Results below 0.75 are withheld.
+TMDB title/year matches validate metadata, not the actual scene. Models can still
+agree on a wrong answer; these checks reduce unsupported guesses, not eliminate
+recognition errors. Hybrid mode sends frames and captions to Google.
+Install [Ollama](https://ollama.com/download/windows), then:
+
+```powershell
+ollama pull gemma3:4b
+```
+
+The default model is a roughly 3.4 GB download with image support. The local service
+must run at `http://127.0.0.1:11434`; override `OLLAMA_URL` and `OLLAMA_MODEL` in `.env`
+if needed (loopback URLs and downloaded local models only). Set `OLLAMA_NO_CLOUD=1`
+in the Ollama server environment and restart it to disable Ollama cloud features.
+
+For Gemini verification, add `GEMINI_API_KEY` to `.env`. The default is
+`GEMINI_MODEL=gemini-3.6-flash`. Use a Google project on the free tier and
+check its current model availability and quotas in AI Studio. **An API key does
+not indicate its billing tier: this application cannot enforce free-tier billing.**
+Quota errors do not upgrade the account or switch providers to a paid service.
+Local inference has no cloud AI usage fee, but uses your hardware and electricity.
+
+## Local dialogue and on-screen text
+
+Run `npm run setup:local` on Windows after `npm install`. It downloads a pinned,
+checksum-verified Whisper.cpp CPU release, the multilingual small speech model
+(about 488 MB), and English/Uzbek Tesseract data (about 11 MB). Everything stays
+under ignored `tools/bin/`, `tools/models/`, and `tools/downloads/`. The installer
+uses Windows' `tar.exe`; it does not require Python or change system settings.
+Runtime extraction never downloads a model or invokes a cloud speech/OCR API.
+
+After confirmed-source and caption lookup fail, the bot reads five frames with
+Tesseract and transcribes up to the first 60 seconds of audio using Whisper on the
+CPU. Video-only downloads are permitted, and missing audio or extractor failure
+does not discard usable frames. OCR and speech have 45-second and 120-second
+process limits; temporary files are removed afterward. Observations are bounded,
+deduplicated, and supplied as untrusted clues to the existing vision providers.
+Hybrid mode therefore sends these extracted clues, as well as frames, to Google.
+
+For title retrieval, put subtitle files and their real TMDB metadata in
+`data/subtitles/`; see [catalog setup](data/subtitles/README.md). The initial
+catalog is empty. This release does not include an OpenSubtitles account,
+subtitle corpus, or web-search service. One distinctive exact quote of at least
+ten words, or two separate quotes of at least six words, must match a single
+indexed title. Shared quotes remain unresolved. A title/year/id check against
+TMDB follows, and the reply retains a subtitle-source disclaimer. OCR/ASR errors
+and dubbing differences will cause misses; extracted dialogue is not title proof.
+
+`npm run evidence -- --all` runs local extraction on the three confirmed clips,
+excluding captions, saved corrections, and expected titles. It makes no vision
+or cloud AI calls. `npm run eval -- CASE_ID --evidence` measures vision with
+extracted clues; it uses the configured providers and may consume Gemini quota.
+For a local-only test, set `IDENTIFICATION_PROVIDER=ollama` in the command's
+environment. `candidateOutcome` records wrong guesses even when publication is
+blocked and the overall result is `unverified`.
+
+Initial extraction took 17–20 seconds per clip on this machine. English dialogue
+from Cold Mountain was usable; automatic speech-language detection on the Uzbek
+clips was unreliable. Evidence-assisted Gemma still guessed incorrectly on all
+three clips. These failures are recorded in the
+[evidence evaluation notes](docs/superpowers/dialogue-evidence-results-2026-10-29.md).
+The publication guard prevents those guesses becoming movie cards; broader title
+accuracy remains unresolved. `WHISPER_LANGUAGE=uz` is available for experiments,
+but forcing a language is not a verified accuracy fix.
+
+`npm run check` checks local image support, TMDB and Telegram, and sends one tiny
+Gemini generation request per configured model, main and fallback (consuming quota),
+to detect models that list successfully but reject generation. A success only
+confirms quota at check time. Hybrid and Gemini modes require the main Gemini check
+to succeed; a failing fallback is reported but does not block. No Anthropic key is needed.
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Run with reload on change |
+| `npm run build` | Compile to `dist/` |
+| `npm start` | Run the compiled build |
+| `npm run typecheck` | Types only, no output |
+| `npm run identify -- <image>` | Identify a local image from the terminal — no Telegram needed |
+| `npm run check` | Verify each credential works, before running anything else |
+| `npm run setup:local` | Install/check local speech and OCR assets on Windows |
+| `npm run evidence -- --all` | Extract local dialogue/OCR from confirmed clips, with no cloud AI calls |
+| `npm test` | Unit tests, with no network or media tools |
+| `npx tsx tools/verify-media.ts` | Real FFmpeg/yt-dlp checks on generated media: excerpts, audio, film cropping, stream choice; no network |
+
+### Testing without Telegram
+
+The fastest loop for tuning identification. Needs Ollama and/or `GEMINI_API_KEY`, plus `TMDB_ACCESS_TOKEN`:
+
+```bash
+npm run identify -- ./screenshot.jpg
+```
+
+Pass several frames from the same clip to see how much a second angle helps:
+
+```bash
+npm run identify -- frame1.jpg frame2.jpg frame3.jpg
+```
+
+## Layout
+
+```
+src/
+  index.ts              entry point
+  bot.ts                Telegram handlers and the recognition pipeline
+  config.ts             env loading, validated at boot
+  format.ts             Telegram HTML reply building
+  ratelimit.ts          per-user throttle
+  cli.ts                terminal harness for testing identification
+  check.ts              credential preflight
+  evaluate.ts           labeled-clip recognition evaluation (npm run eval)
+  evidence.ts           offline OCR/speech extraction diagnostic (npm run evidence)
+  services/
+    confirmed.ts        owner-confirmed source links and caption aliases
+    caption-match.ts    explicit "Title (Year)" and episode captions
+    local-evidence.ts   local Tesseract OCR and Whisper speech
+    subtitle-match.ts   local subtitle catalog lookup
+    identify.ts         Ollama / Gemini vision → title + confidence
+    publication.ts      when a vision result may be shown
+    media.ts            video download, frame extraction, image uploads
+    media-tools.ts      yt-dlp / ffmpeg / ffprobe discovery
+    scene-crop.ts       finds the film inside letterbox bars
+    tmdb.ts             movie / TV metadata lookup
+    *.test.ts           unit tests (npm test)
+tools/                  local setup, OCR worker, real-media checks
+eval/                   labeled clips and model-comparison results
+data/                   confirmed matches and the subtitle catalog
+```
+
+## Roadmap
+
+### Recognition evaluation
+
+User-labeled clip cases are kept in `eval/cases.json`. These are evaluation data;
+the bot does not use them as a title lookup or expose expected answers to models.
+List cases without network calls with `npm run eval -- --list`. Run a case with
+`npm run eval -- india-story-2026`; this downloads the clip and calls the configured
+providers, consuming their quotas. Outcomes are `correct`, `wrong`, or
+`unidentified`, or `unverified` for local-only/outage diagnostics. `candidateOutcome`
+separately records whether the actual candidate was correct or wrong. Wrong answers, abstentions, and unverified local fallbacks exit with status 1: abstaining
+is safer but does not demonstrate recognition. Exact title/alias and release-year
+matching is used, so inspect results for legitimate alternate titles.
+
+The India Story (2026), TMDB 1682974, is the first user-labeled case. The previous
+local guesses were wrong and the updated hybrid mode abstained; recognition of
+this film is still an open accuracy issue. As of 2026-12-09, Instagram refuses
+anonymous access to this post, so the case cannot be downloaded without a login.
+`glass-onion-2022` is a second user-confirmed case. A blind local run reproduced
+the incorrect `The Matrix (1999)` answer at 0.95 self-reported confidence. The
+confirmed-link and Uzbek-caption corrections are deliberately excluded from this
+visual evaluation.
+
+In the [2026-12-09 hybrid evaluation](docs/superpowers/gemini-hybrid-eval-2026-12-09.md),
+Gemini identified `glass-onion-2022` and `cold-mountain-2003` correctly and blind
+(0.98–0.99), with and without local evidence. The original video pipeline gave the
+same answers, so these well-known films show no accuracy gain from the newer video
+input. These were single runs; the earlier local-only Gemma answers on both clips
+were wrong.
+
+The [local model comparison](docs/superpowers/local-model-comparison-2026-10-29.md)
+records Gemma 4B and Qwen3-VL 8B results on six saved clips. Neither identified the
+one user-confirmed film correctly. Qwen was not promoted; the local default remains
+Gemma 4B. Fixing episode-caption lookup improves source-clue retrieval, but does
+not demonstrate improved visual recognition.
+
+- [x] **V1** — screenshot → movie details
+- [x] **V2 basic** — video upload and ffmpeg frame extraction, bounded background jobs
+- [ ] **V2 durable processing** — persistent job queue and restart recovery
+- [x] **V3 extraction** — local Whisper speech and Tesseract OCR; local subtitle matcher
+- [ ] **V3 retrieval coverage** — populate subtitle catalog and evaluate dubbed dialogue; external subtitle-provider integration remains unimplemented
+- [x] **V4 basic** — public Instagram / YouTube link ingestion with yt-dlp
+- [ ] **V5** — result caching by perceptual hash
+
+### Notes for the next stages
+
+**V2 durable processing** can use BullMQ + Redis to preserve jobs across restarts.
+The current bot uses long polling and starts bounded work outside the update
+handler. A webhook deployment should persist and deduplicate updates before
+acknowledging them.
+
+**V3 retrieval coverage** is the next recognition task. Local extraction and exact
+subtitle matching now exist, but the empty catalog cannot identify films. Add
+subtitle files with known provenance and evaluate quote coverage before enabling
+an external service. Transcription errors and dubbed dialogue require separate
+measurement.
+
+**V5** matters more than it looks. Viral clips repeat enormously — the same scene
+will arrive hundreds of times. Hashing frames and caching the result keeps most of
+that traffic off the API entirely.
