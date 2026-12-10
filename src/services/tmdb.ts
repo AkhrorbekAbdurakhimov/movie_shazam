@@ -34,6 +34,9 @@ export interface MovieDetails {
   /** ISO 639-1, such as "en" or "ru". */
   original_language?: string;
   release_date?: string;
+  /** Series only: the latest episode's air date, and the next episode when one is scheduled. */
+  last_air_date?: string;
+  next_episode_to_air?: { air_date?: string } | null;
   overview?: string;
   runtime?: number;
   vote_average?: number;

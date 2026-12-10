@@ -8,6 +8,7 @@ import { findMedia, getMedia, posterUrl } from "./services/tmdb.js";
 import { confirmedMatch } from "./services/confirmed.js";
 import { captionMatch } from "./services/caption-match.js";
 import { canPublishIdentification } from "./services/publication.js";
+import { premiereConflict } from "./services/premiere.js";
 import { downloadTelegram, imageDocumentType, prepareVideo, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MediaError, videoLink } from "./services/media.js";
 import { extractLocalEvidence, evidencePrompt } from "./services/local-evidence.js";
 import { findSubtitleMatch } from "./services/subtitle-match.js";
@@ -60,6 +61,8 @@ registerPayments(bot, ledger, languageOf);
 
 const HTML = { parse_mode: "HTML", link_preview_options: { is_disabled: true } } as const;
 const activeUsers = new Set<number>();
+/** Downloads a clip and samples its frames. Tests replace it, since they run without yt-dlp or ffmpeg. */
+export const clips = { prepare: prepareVideo };
 
 async function processMedia(ctx: Context): Promise<void> {
   const message = ctx.message;
@@ -139,7 +142,7 @@ async function processMedia(ctx: Context): Promise<void> {
     let audio: Buffer | undefined;
     let trimmed = false;
     if (link) {
-      const prepared = await prepareVideo({ url: link }, { includeAudio: true });
+      const prepared = await clips.prepare({ url: link }, { includeAudio: true });
       frames = prepared.frames;
       sceneFrames = prepared.sceneFrames;
       platformCaption = prepared.caption;
@@ -151,7 +154,7 @@ async function processMedia(ctx: Context): Promise<void> {
       const bytes = await downloadTelegram(`https://api.telegram.org/file/bot${config.telegramToken}/${file.file_path}`, image ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES);
       if (image) frames = sceneFrames = [{ base64: bytes.toString("base64"), mediaType: image.mediaType }];
       else {
-        const prepared = await prepareVideo({ bytes }, { includeAudio: true });
+        const prepared = await clips.prepare({ bytes }, { includeAudio: true });
         frames = prepared.frames;
         sceneFrames = prepared.sceneFrames;
         audio = prepared.audio;
@@ -223,6 +226,15 @@ async function processMedia(ctx: Context): Promise<void> {
     }
 
     const movie = await getMedia(tmdbId, language);
+    // The models know only films released before their training. When the post presents the clip
+    // as new, an answer released long before is a look-alike they know: show nothing, charge nothing.
+    const premiere = premiereConflict(platformCaption, movie);
+    if (premiere) {
+      ledger.recordUncharged(userId, "miss");
+      console.info("Withheld an older AI answer for a post presented as new.", { ...premiere, tmdb: `${tmdbId.type}/${tmdbId.id}` });
+      await ctx.api.editMessageText(chatId, statusId, `${t.premiereTooNew}\n\n${t.noSearchUsed}`);
+      return;
+    }
     const alternatives = rest.filter((c) => c.confidence > 0.2).map((c) => c.title);
     const text = formatMovie(movie, best!.confidence, language, result.tentative) + formatAlternatives(alternatives, language);
     // The user's own clue can steer the models, so only an answer from the clip alone is shared.

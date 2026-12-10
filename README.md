@@ -16,12 +16,15 @@ screenshot / video / link
   4. web image search (optional)         ├─→ strict TMDB check → reply
   5. local OCR + Whisper → subtitles     │
   6. Ollama + Gemini, at the same time  ─┘
-     (frames cropped to the film; Gemini answers independently)
+     (frames cropped to the film; Gemini answers independently;
+      a film over a year old is withheld when the post calls the clip new)
 ```
 
 The first step that finds a title wins, and each reply says which source it came from.
 A link that was answered before is answered from the [answer cache](#answer-cache),
-without downloading the clip again.
+without downloading the clip again. An AI answer must also fit the post: when the caption
+presents the clip as a premiere or a new film, a film released more than a year earlier
+is not shown (see [New releases](#new-releases)).
 
 There is no scene database. Identification leans on a vision model that already
 knows films, rather than an index of frames you would have to build and host.
@@ -149,6 +152,8 @@ without local agreement.
 One retry is allowed for temporary HTTP 500/502/503/504 errors. A spent model's quota is never retried; no paid-provider fallback is used. Gemini 3/4 requests use low thinking to bound
 latency; requests time out after 90 seconds.
 Confidence is self-reported, not measured accuracy. Results below 0.75 are withheld.
+A confident answer can still be an older look-alike of a film newer than the model; see
+[New releases](#new-releases).
 TMDB title/year matches validate metadata, not the actual scene. Models can still
 agree on a wrong answer; these checks reduce unsupported guesses, not eliminate
 recognition errors. Hybrid mode sends frames and captions to Google; optional web
@@ -249,6 +254,35 @@ nothing and makes no AI or Cloud Vision requests.
   link there also overrides a wrong cached answer. To drop one answer, delete its row
   (`link_key` is `instagram:<post id>` or the YouTube URL); `ANSWER_CACHE_DAYS=0` turns
   the cache off.
+
+## New releases
+
+Vision models know only the films released before they were trained. Shown a clip from a
+brand-new film, they can name an older film that looks like it, with high confidence. In the
+first live test, Yangi TV's reel "Arvoh askar - PREMYERA!" (Ghost Soldier, released 2026-11-04)
+came back as The Beekeeper (2024), above the 0.90 bar, and the user was charged for it.
+
+So when a link's caption presents the clip as a premiere or a new film, the bot checks the AI
+answer's release date on TMDB. If the film came out more than 12 months earlier, the bot does
+not show it: it replies that the post presents a new release it can't identify yet, and no
+search is used. For a series the newest episode counts, so a new season of a running show
+still gets its answer. The rule and its word lists are in `src/services/premiere.ts`.
+
+- Markers: Uzbek premyera (premyerasi, prem’yera…), Russian and Uzbek Cyrillic премьера
+  (премьеры, премьерный, премьераси…) and English premiere, also as kinopremyera or
+  кинопремьера; in the singular, English "new film" or "new movie" and Russian "новый фильм".
+- Not markers, because kino captions are noisy: Premier League (Premyer liga, Премьер-лига), the
+  prime minister and the PREMIER streaming service; Premiere Pro; "premiered"; TV premieres
+  (телепремьера, telepremyera), which come long after a film's release; Uzbek "yangi film" or
+  "yangi kino", which channels use for any newly uploaded dub, and the channel name Yangi TV;
+  plurals such as "new movies every day"; and hashtags, @accounts and links.
+- Only AI answers are checked: confirmed links, caption titles, web pages and subtitles name the
+  film themselves. Only a link's platform caption counts; uploads have none.
+- A channel may also announce its first showing of an older dubbed film as a "premyera". Those
+  answers are withheld too, at no charge. Each withheld answer is logged as "Withheld an older
+  AI answer…" with the marker, the release date and the TMDB id, to review how often it happens.
+- The [answer cache](#answer-cache) reuses an answer without reading the caption again, so a
+  wrong answer cached before this check existed is repeated until it expires or its row is deleted.
 
 ## Web image search (optional)
 
@@ -550,6 +584,7 @@ src/
     pricing.ts          credit packs, checkout rules and balance messages
     identify.ts         Ollama / Gemini vision → title + confidence
     publication.ts      when a vision result may be shown
+    premiere.ts         premiere captions against the AI answer's release date
     media.ts            video download, frame extraction, image uploads
     media-tools.ts      yt-dlp / ffmpeg / ffprobe discovery
     scene-crop.ts       finds the film inside letterbox bars

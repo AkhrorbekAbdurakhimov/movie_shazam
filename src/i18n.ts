@@ -67,6 +67,8 @@ Works best when the frame shows a face, a distinctive set, or on-screen text. If
   tmdbUnverifiedLocal: "Gemini is unavailable. Ollama tried locally, but its suggestion couldn't be verified in TMDB.",
   tmdbNotFound: "🤷 I couldn't verify the suggested movie in TMDB.",
   tmdbHint: "Please send another scene or a line of dialogue.",
+  /** The post calls the clip a premiere or a new film, but the AI models named an older one. */
+  premiereTooNew: "🆕 This post presents the film as a new release. I can't recognize films that new yet, so I won't guess.",
   /** Ends every reply that found nothing. */
   noSearchUsed: "No search was used.",
   somethingWrong: "😞 Something went wrong on my end. Try again in a moment.",
@@ -194,6 +196,7 @@ Kadrda inson yuzi, o‘ziga xos manzara yoki ekrandagi yozuv bo‘lsa, eng yaxsh
   tmdbUnverifiedLocal: "Gemini ishlamayapti. Ollama mahalliy urinib ko‘rdi, lekin uning taklifini TMDB’da tasdiqlab bo‘lmadi.",
   tmdbNotFound: "🤷 Taklif qilingan filmni TMDB’da tasdiqlay olmadim.",
   tmdbHint: "Iltimos, boshqa sahna yoki dialogdan bir jumla yuboring.",
+  premiereTooNew: "🆕 Bu postda film yangi chiqqan film sifatida ko‘rsatilgan. Bunday yangi filmlarni hozircha aniqlay olmayman, shuning uchun taxmin qilib o‘tirmayman.",
   noSearchUsed: "Qidiruv sarflanmadi.",
   somethingWrong: "😞 Menda xatolik yuz berdi. Birozdan so‘ng qayta urinib ko‘ring.",
 
@@ -311,6 +314,7 @@ const ru: Messages = {
   tmdbUnverifiedLocal: "Gemini недоступен. Локальная модель Ollama попробовала, но её вариант не удалось подтвердить в TMDB.",
   tmdbNotFound: "🤷 Не удалось подтвердить предложенный фильм в TMDB.",
   tmdbHint: "Пришлите другую сцену или реплику из диалога.",
+  premiereTooNew: "🆕 В этом посте фильм представлен как новинка. Совсем новые фильмы я пока не распознаю, поэтому гадать не стану.",
   noSearchUsed: "Поиск не списан.",
   somethingWrong: "😞 У меня что-то пошло не так. Попробуйте ещё раз чуть позже.",
 
