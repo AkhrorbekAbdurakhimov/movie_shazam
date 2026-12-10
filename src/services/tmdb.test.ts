@@ -93,7 +93,7 @@ test("Russian and Uzbek details come from TMDB's translations, with English for 
     const untranslated = await getMedia(matrix, "uz");
     assert.deepEqual([untranslated.title, untranslated.overview], ["The Matrix", "A hacker learns the truth."]);
     const uzbekCard = formatMovie(untranslated, 0.5, "uz");
-    assert.match(uzbekCard, /^🤔 <i>Taxminimcha, bu — lekin aniq emas:<\/i>\n\n🎬 <b>The Matrix<\/b> \(1999\)\n\n/, "no original-title line when it is the same");
+    assert.match(uzbekCard, /^🤔 <i>Taxminim shu, lekin aniq emas:<\/i>\n\n🎬 <b>The Matrix<\/b> \(1999\)\n\n/, "no original-title line when it is the same");
     assert.match(uzbekCard, /\n🎭 ilmiy fantastika, jangari\n⏱️ 2 soat 16 daqiqa · Amerika Qo.shma Shtatlari\n/);
 
     const series = await getMedia({ id: 1396, type: "tv" }, "ru");

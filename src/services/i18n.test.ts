@@ -61,9 +61,11 @@ test("each translation shows the values, HTML tags and commands of the English m
 test("Russian counts take the right noun form, and English says 1 search", () => {
   assert.deepEqual([1, 3, 10, 21, 22, 25].map(n => messages.ru.packLabel(n, 9)),
     ["1 поиск · 9 ⭐", "3 поиска · 9 ⭐", "10 поисков · 9 ⭐", "21 поиск · 9 ⭐", "22 поиска · 9 ⭐", "25 поисков · 9 ⭐"]);
-  assert.match(messages.ru.welcome(5), /У вас 5 бесплатных поисков, и поиск списывается, только когда я нахожу фильм\./);
-  assert.match(messages.ru.welcome(1), /У вас 1 бесплатный поиск,/);
-  assert.match(messages.ru.welcome(2), /У вас 2 бесплатных поиска,/);
+  // The welcome states the allowance, not a balance: a returning user may have used it already.
+  assert.match(messages.ru.welcome(5), /Вы получаете 5 бесплатных поисков, и поиск списывается, только когда я нахожу фильм\./);
+  assert.match(messages.ru.welcome(1), /Вы получаете 1 бесплатный поиск,/);
+  assert.match(messages.ru.welcome(2), /Вы получаете 2 бесплатных поиска,/);
+  assert.match(messages.uz.welcome(5), /Sizga 5 ta bepul qidiruv beriladi,/);
   assert.match(messages.ru.votes(12_345), /^12\s345 голосов$/);
   assert.equal(messages.uz.votes(1), "1 ta ovoz", "Uzbek nouns stay singular after a number");
   assert.deepEqual([messages.en.packLabel(1, 3), messages.en.packLabel(10, 30)], ["1 search · 3 ⭐", "10 searches · 30 ⭐"]);

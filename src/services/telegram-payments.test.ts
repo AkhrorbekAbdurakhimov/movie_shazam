@@ -80,7 +80,7 @@ test("Telegram Stars purchase flow", async (t) => {
       assert.equal(last("refundStarPayment"), undefined);
       await command("/refund tg-charge-1", 7);
       assert.deepEqual(last("refundStarPayment"), { user_id: 1001, telegram_payment_charge_id: "tg-charge-1" });
-      assert.match(last("sendMessage").text, /Refunded 30 ⭐ to user 1001\. Removed 10 of 10/);
+      assert.match(last("sendMessage").text, /Refunded 30 ⭐ to user 1001\. Removed 10 unused searches of the 10 bought\./);
       assert.equal(ledger.allowance(1001).credits, 0);
       await command("/stats", 7);
       assert.match(last("sendMessage").text, /Payments: 0 \(0 Stars\) · Refunds: 1/);

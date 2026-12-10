@@ -61,7 +61,7 @@ Works best when the frame shows a face, a distinctive set, or on-screen text. If
   videoTrimmed: "✂️ This video is longer than two minutes. I’m analyzing the first two minutes automatically.",
   readingLocally: "🔎 Reading on-screen text and checking dialogue locally…",
   missUnverifiedLocal: "I checked locally, but couldn't verify a movie title from the available evidence.",
-  missUnidentified: "🤷 I couldn't identify this clip reliably.",
+  missUnidentified: "🤷 I couldn't identify this reliably.",
   uploaderCode: (code: string) => `The post gives uploader code ${code}, which belongs to that account's own catalog.`,
   missHint: "A movie title clue, another scene, or a line of dialogue may help.",
   tmdbUnverifiedLocal: "Gemini is unavailable. Ollama tried locally, but its suggestion couldn't be verified in TMDB.",
@@ -122,7 +122,7 @@ Works best when the frame shows a face, a distinctive set, or on-screen text. If
     "📄 Terms",
     "",
     `• Everyone gets ${free} free ${enPlural(free, "search", "searches")}. After that, searches are sold in packs for Telegram Stars.`,
-    "• A search is used only when the bot shows a movie or series card. If it can't identify a clip, nothing is used.",
+    "• A search is used only when the bot shows a movie or series card. If it can't identify the movie, nothing is used.",
     "• Answers come from public sources and AI models and can be wrong. Check the details before relying on them.",
     "• Paid searches never expire. For refunds or payment problems, use /paysupport.",
   ].join("\n"),
@@ -134,7 +134,7 @@ Works best when the frame shows a face, a distinctive set, or on-screen text. If
   refundUsage: "Usage: /refund RECEIPT. No payment with that receipt was found.",
   refundDuplicate: "That payment was already refunded.",
   refunded: (stars: number, userId: number, removed: number, credits: number) =>
-    `Refunded ${stars} ⭐ to user ${userId}. Removed ${removed} of ${credits} unused ${enPlural(credits, "search", "searches")}.`,
+    `Refunded ${stars} ⭐ to user ${userId}. Removed ${removed} unused ${enPlural(removed, "search", "searches")} of the ${credits} bought.`,
   statsUsers: (users: number) => `👥 Users: ${users}`,
   statsSearches: (searches: number, found: number, percent: number) => `🔎 Searches: ${searches}, found ${found} (${percent}%)`,
   statsErrors: (errors: number) => `⚠️ Errors: ${errors}`,
@@ -176,9 +176,9 @@ const uz: Messages = {
 
 Menga skrinshot, qisqa video yoki ochiq Instagram Reels / YouTube havolasini yuboring — film yoki serialni aniqlashga harakat qilaman.
 
-Kadrda inson yuzi, o‘ziga xos manzara yoki ekrandagi yozuv bo‘lsa, eng yaxshi natija chiqadi. Ishonchim komil bo‘lmasa, taxmin qilib o‘tirmayman — buni ochiq aytaman.
+Kadrda inson yuzi, o‘ziga xos joy yoki ekrandagi yozuv bo‘lsa, eng yaxshi natija chiqadi. Ishonchim komil bo‘lmasa, taxmin qilib o‘tirmayman — buni ochiq aytaman.
 
-🎁 Sizda ${free} ta bepul qidiruv bor, qidiruv esa faqat filmni topganimda sarflanadi. /balance — qancha qolgani, /buy — Telegram Stars evaziga yana sotib olish, /terms — qoidalar.
+🎁 Sizga ${free} ta bepul qidiruv beriladi, qidiruv esa faqat filmni topganimda sarflanadi. /balance — qancha qolgani, /buy — Telegram Stars evaziga yana sotib olish, /terms — qoidalar.
 
 <i>Uzun videolar: birinchi ikki daqiqasini avtomatik tahlil qilaman. Yuklanadigan fayllar: 20 MB gacha. Yopiq yoki cheklangan havoladagi videoni fayl qilib yuklashingiz kerak bo‘lishi mumkin.</i>`,
   languageChosen: "✅ Endi o‘zbek tilida javob beraman.",
@@ -190,39 +190,39 @@ Kadrda inson yuzi, o‘ziga xos manzara yoki ekrandagi yozuv bo‘lsa, eng yaxsh
   lookingAtFrame: "🔍 Kadrni ko‘rib chiqyapman…",
   downloadingClip: "🎞️ Videoni yuklab olib, bir nechta kadrni tekshiryapman…",
   videoTrimmed: "✂️ Bu video ikki daqiqadan uzun. Birinchi ikki daqiqasini avtomatik tahlil qilyapman.",
-  readingLocally: "🔎 Ekrandagi yozuvlarni o‘qib, dialoglarni mahalliy tekshiryapman…",
-  missUnverifiedLocal: "Mahalliy tekshirdim, lekin mavjud dalillar asosida film nomini tasdiqlay olmadim.",
-  missUnidentified: "🤷 Bu videoni ishonchli aniqlay olmadim.",
+  readingLocally: "🔎 Ekrandagi yozuvlarni o‘qib, dialoglarni mahalliy ravishda tekshiryapman…",
+  missUnverifiedLocal: "Mahalliy ravishda tekshirdim, lekin mavjud dalillar asosida film nomini tasdiqlay olmadim.",
+  missUnidentified: "🤷 Buni ishonchli aniqlay olmadim.",
   uploaderCode: code => `Postda ${code} kodi berilgan — u shu akkauntning o‘z katalogiga tegishli.`,
   missHint: "Film nomiga ishora, boshqa sahna yoki dialogdan bir jumla yordam berishi mumkin.",
-  tmdbUnverifiedLocal: "Gemini ishlamayapti. Ollama mahalliy urinib ko‘rdi, lekin uning taklifini TMDB’da tasdiqlab bo‘lmadi.",
+  tmdbUnverifiedLocal: "Gemini ishlamayapti. Mahalliy Ollama modeli urinib ko‘rdi, lekin uning taklifini TMDB’da tasdiqlab bo‘lmadi.",
   tmdbNotFound: "🤷 Taklif qilingan filmni TMDB’da tasdiqlay olmadim.",
   tmdbHint: "Iltimos, boshqa sahna yoki dialogdan bir jumla yuboring.",
-  premiereTooNew: "🆕 Bu postda film yangi chiqqan film sifatida ko‘rsatilgan. Bunday yangi filmlarni hozircha aniqlay olmayman, shuning uchun taxmin qilib o‘tirmayman.",
+  premiereTooNew: "🆕 Bu postda film yangi chiqqan deb ko‘rsatilgan. Bunday yangi filmlarni hozircha aniqlay olmayman, shuning uchun taxmin qilib o‘tirmayman.",
   noSearchUsed: "Qidiruv sarflanmadi.",
   somethingWrong: "😞 Menda xatolik yuz berdi. Birozdan so‘ng qayta urinib ko‘ring.",
 
   confirmedForClip: "✅ Bu video uchun avval tasdiqlangan.",
   foundEarlier: "♻️ Bu havola bo‘yicha avval topilgan.",
-  captionNamesTitle: "📎 Bu nom asl post izohida ko‘rsatilgan.",
+  captionNamesTitle: "📎 Bu nom asl post matnida ko‘rsatilgan.",
   webNamesTitle: "🌐 Shu rasm joylashgan veb-sahifalarda bu nom ko‘rsatilgan.",
   subtitleMatch: "📖 Dialog matni botning mahalliy subtitrlar bazasidagi matnga mos keldi.",
   notVerified: "Sahna mustaqil ravishda tekshirilmagan.",
   recognizedByModels: "🎞️ Sun’iy intellekt modellari bu nomni videodagi kadrlar asosida aniqladi.",
-  foundOn: (hosts, line) => `${hosts} saytlarida topildi: “${line}”`,
+  foundOn: (hosts, line) => `Topildi: ${hosts} — “${line}”`,
   matchedLine: quote => `Mos kelgan jumla: “${quote}”`,
   originalPost: "Asl post",
   episode: (name, year, season, episode) =>
     `Qism: <b>${name}</b> (${year}) · ${season}-mavsum, ${episode}-qism\nQuyida serial haqida ma’lumot:`,
 
   tentativeWarning: "⚠️ <b>Tekshirilmagan mahalliy taxmin</b>\nGemini ishlamayapti; bu nomni Ollama taklif qildi. U noto‘g‘ri bo‘lishi mumkin.",
-  bestGuess: "🤔 <i>Taxminimcha, bu — lekin aniq emas:</i>",
+  bestGuess: "🤔 <i>Taxminim shu, lekin aniq emas:</i>",
   tvSeries: "serial",
   votes: count => `${number(count, "uz")} ta ovoz`,
   hoursMinutes: (hours, minutes) => `${hours} soat ${minutes} daqiqa`,
   minutes: minutes => `${minutes} daqiqa`,
   trailer: "Treyler",
-  alsoCouldBe: "Bu ham bo‘lishi mumkin:",
+  alsoCouldBe: "Boshqa variantlar:",
 
   buy: "To‘plamni tanlang. Qidiruv faqat filmni topganimda sarflanadi, pullik qidiruvlarning esa muddati tugamaydi.",
   packLabel: (credits, stars) => `${credits} ta qidiruv · ${stars} ⭐`,
@@ -248,7 +248,7 @@ Kadrda inson yuzi, o‘ziga xos manzara yoki ekrandagi yozuv bo‘lsa, eng yaxsh
     "📄 Shartlar",
     "",
     `• Har bir foydalanuvchiga ${free} ta bepul qidiruv beriladi. Undan keyin qidiruvlar Telegram Stars evaziga to‘plam holida sotiladi.`,
-    "• Qidiruv faqat bot film yoki serial haqidagi ma’lumotni ko‘rsatganda sarflanadi. Bot videoni aniqlay olmasa, hech narsa sarflanmaydi.",
+    "• Qidiruv faqat bot film yoki serial haqidagi ma’lumotni ko‘rsatganda sarflanadi. Bot filmni aniqlay olmasa, hech narsa sarflanmaydi.",
     "• Javoblar ochiq manbalar va sun’iy intellekt modellariga asoslanadi va xato bo‘lishi mumkin. Ularga tayanishdan oldin ma’lumotlarni tekshiring.",
     "• Pullik qidiruvlarning muddati tugamaydi. Pulni qaytarish yoki to‘lov muammolari bo‘yicha: /paysupport",
   ].join("\n"),
@@ -259,7 +259,7 @@ Kadrda inson yuzi, o‘ziga xos manzara yoki ekrandagi yozuv bo‘lsa, eng yaxsh
   refundUsage: "Foydalanish: /refund CHEK. Bunday chekli to‘lov topilmadi.",
   refundDuplicate: "Bu to‘lov allaqachon qaytarilgan.",
   refunded: (stars, userId, removed, credits) =>
-    `Foydalanuvchiga (ID ${userId}) ${stars} ⭐ qaytarildi. Ishlatilmagan ${credits} ta qidiruvdan ${removed} tasi olib tashlandi.`,
+    `Foydalanuvchiga (ID ${userId}) ${stars} ⭐ qaytarildi. Sotib olingan ${credits} ta qidiruvdan ishlatilmagan ${removed} tasi olib tashlandi.`,
   statsUsers: users => `👥 Foydalanuvchilar: ${users}`,
   statsSearches: (searches, found, percent) => `🔎 Qidiruvlar: ${searches}, topildi: ${found} (${percent}%)`,
   statsErrors: errors => `⚠️ Xatolar: ${errors}`,
@@ -276,8 +276,8 @@ Kadrda inson yuzi, o‘ziga xos manzara yoki ekrandagi yozuv bo‘lsa, eng yaxsh
   noDuration: "Video davomiyligini aniqlay olmadim. Iltimos, boshqa video yoki skrinshot yuboring.",
 
   ollamaNotLocal: "OLLAMA_URL o‘z kompyuteringizga yo‘naltirilgan bo‘lishi kerak.",
-  ollamaCloudModel: "Bulutli modelni emas, yuklab olingan lokal Ollama modelini ishlating.",
-  geminiKeyMissing: "Gemini’ni yoqish uchun .env fayliga GEMINI_API_KEY ni yozing.",
+  ollamaCloudModel: "Bulutli modelni emas, yuklab olingan mahalliy Ollama modelini ishlating.",
+  geminiKeyMissing: "Gemini’ni yoqish uchun .env fayliga GEMINI_API_KEY qiymatini yozing.",
   geminiQuota: "Gemini limiti tugadi. Gibrid rejimda mahalliy dalillar va manbalarni solishtirish ishlashda davom etadi.",
   localUnavailable: "Mahalliy aniqlash ishlamayapti. Ollama’ni ishga tushirib, sozlangan modelni yuklab oling yoki Gemini’ni sozlang.",
   recognitionUnavailable: "Aniqlash xizmati vaqtincha ishlamayapti. Birozdan so‘ng qayta urinib ko‘ring.",
@@ -297,7 +297,7 @@ const ru: Messages = {
 
 Лучше всего получается, когда в кадре есть лицо, узнаваемая обстановка или текст на экране. Если я не уверен, то так и скажу, а не стану гадать.
 
-🎁 У вас ${free} ${ruFreeSearches(free)}, и поиск списывается, только когда я нахожу фильм. /balance — сколько осталось, /buy — купить ещё за Telegram Stars, /terms — правила.
+🎁 Вы получаете ${free} ${ruFreeSearches(free)}, и поиск списывается, только когда я нахожу фильм. /balance — сколько осталось, /buy — купить ещё за Telegram Stars, /terms — правила.
 
 <i>Длинные видео: я автоматически анализирую первые две минуты. Файлы — до 20 МБ. Видео по закрытой ссылке или ссылке с ограничениями, возможно, придётся загрузить файлом.</i>`,
   languageChosen: "✅ Теперь я отвечаю по-русски.",
@@ -311,7 +311,7 @@ const ru: Messages = {
   videoTrimmed: "✂️ Это видео длиннее двух минут. Я автоматически анализирую первые две минуты.",
   readingLocally: "🔎 Читаю текст на экране и локально проверяю диалоги…",
   missUnverifiedLocal: "Я проверил локально, но по имеющимся данным не смог подтвердить название фильма.",
-  missUnidentified: "🤷 Не получилось надёжно определить это видео.",
+  missUnidentified: "🤷 Не получилось надёжно определить фильм.",
   uploaderCode: code => `В посте указан код ${code} — он относится к собственному каталогу этого аккаунта.`,
   missHint: "Может помочь подсказка о названии фильма, другая сцена или реплика из диалога.",
   tmdbUnverifiedLocal: "Gemini недоступен. Локальная модель Ollama попробовала, но её вариант не удалось подтвердить в TMDB.",
@@ -326,7 +326,7 @@ const ru: Messages = {
   captionNamesTitle: "📎 Это название указано в подписи к исходному посту.",
   webNamesTitle: "🌐 Это название указано на веб-страницах с этим изображением.",
   subtitleMatch: "📖 Текст диалога совпадает с субтитрами из локальной базы бота.",
-  notVerified: "Сцена независимо не проверялась.",
+  notVerified: "Сцена не проходила независимую проверку.",
   recognizedByModels: "🎞️ ИИ-модели распознали это название по кадрам из видео.",
   foundOn: (hosts, line) => `Найдено на ${hosts}: «${line}»`,
   matchedLine: quote => `Совпавшая реплика: «${quote}»`,
@@ -335,7 +335,7 @@ const ru: Messages = {
     `Эпизод: <b>${name}</b> (${year}) · сезон ${season}, серия ${episode}\nНиже — информация о сериале:`,
 
   tentativeWarning: "⚠️ <b>Непроверенное локальное предположение</b>\nGemini недоступен; это название предложила локальная модель Ollama. Оно может быть неверным.",
-  bestGuess: "🤔 <i>Моя лучшая догадка — но я не уверен:</i>",
+  bestGuess: "🤔 <i>Возможно, это он, но я не уверен:</i>",
   tvSeries: "сериал",
   votes: count => `${number(count, "ru")} ${ruPlural(count, "голос", "голоса", "голосов")}`,
   hoursMinutes: (hours, minutes) => `${hours} ч ${minutes} мин`,
@@ -355,9 +355,9 @@ const ru: Messages = {
   invoiceDescription: "Поиск списывается, только когда бот находит фильм. Платные поиски не сгорают.",
   invoiceLabel: credits => `${credits} ${ruSearches(credits)}`,
   offerChanged: "Предложение изменилось. Пожалуйста, нажмите /buy ещё раз.",
-  paymentUnmatched: receipt => `Я получил вашу оплату, но не смог сопоставить её с пакетом. Воспользуйтесь /paysupport и укажите номер квитанции: ${receipt}`,
+  paymentUnmatched: receipt => `Я получил вашу оплату, но не смог сопоставить её с пакетом. Воспользуйтесь /paysupport и укажите номер чека: ${receipt}`,
   paymentReceived: (credits, total, receipt) =>
-    `✅ Оплата получена: +${credits} ${ruSearches(credits)}. Теперь у вас платных поисков: ${total}.\n\nКвитанция: ${receipt}`,
+    `✅ Оплата получена: +${credits} ${ruSearches(credits)}. Теперь у вас платных поисков: ${total}.\n\nЧек: ${receipt}`,
   paymentDuplicate: "Эта оплата уже зачислена на ваш баланс.",
   balance: (freeLeft, credits) =>
     `🎁 Бесплатных поисков осталось: ${freeLeft}\n💳 Платных поисков: ${credits}\n\nПоиск списывается, только когда я нахожу фильм. Купить ещё: /buy`,
@@ -366,16 +366,16 @@ const ru: Messages = {
   terms: free => [
     "📄 Условия",
     "",
-    `• У каждого пользователя ${free} ${ruFreeSearches(free)}. Дальше поиски продаются пакетами за Telegram Stars.`,
-    "• Поиск списывается, только когда бот показывает карточку фильма или сериала. Если бот не смог определить видео, ничего не списывается.",
+    `• Каждому пользователю даётся ${free} ${ruFreeSearches(free)}. Затем поиски продаются пакетами за Telegram Stars.`,
+    "• Поиск списывается, только когда бот показывает карточку фильма или сериала. Если бот не смог определить фильм, ничего не списывается.",
     "• Ответы берутся из открытых источников и ИИ-моделей и могут быть ошибочными. Проверяйте информацию, прежде чем на неё полагаться.",
     "• Платные поиски не сгорают. По вопросам возврата и проблемам с оплатой: /paysupport",
   ].join("\n"),
-  paySupport: contact => `Проблема с оплатой? Напишите ${contact}, укажите номер квитанции (он показывается после оплаты) и сумму. Возврат производится в Stars.`,
-  paySupportOwner: "Проблема с оплатой? Напишите владельцу бота, укажите номер квитанции (он показывается после оплаты) и сумму. Возврат производится в Stars.",
+  paySupport: contact => `Проблема с оплатой? Напишите ${contact}, укажите номер чека (он показывается после оплаты) и сумму. Возврат производится в Stars.`,
+  paySupportOwner: "Проблема с оплатой? Напишите владельцу бота, укажите номер чека (он показывается после оплаты) и сумму. Возврат производится в Stars.",
 
   ownerOnly: "Эта команда только для владельца бота.",
-  refundUsage: "Использование: /refund КВИТАНЦИЯ. Оплата с такой квитанцией не найдена.",
+  refundUsage: "Использование: /refund ЧЕК. Оплата с таким чеком не найдена.",
   refundDuplicate: "Эта оплата уже возвращена.",
   refunded: (stars, userId, removed, credits) =>
     `Пользователю ${userId} возвращено ${stars} ⭐. Списано неиспользованных поисков: ${removed} из ${credits}.`,
@@ -397,8 +397,8 @@ const ru: Messages = {
   ollamaNotLocal: "OLLAMA_URL должен указывать на ваш собственный компьютер.",
   ollamaCloudModel: "Используйте скачанную локальную модель Ollama, а не облачную.",
   geminiKeyMissing: "Чтобы включить Gemini, укажите GEMINI_API_KEY в .env.",
-  geminiQuota: "Квота Gemini исчерпана. В гибридном режиме остаются доступны локальные данные и сверка с источниками.",
-  localUnavailable: "Локальное распознавание недоступно. Запустите Ollama и скачайте настроенную модель или настройте Gemini.",
+  geminiQuota: "Квота Gemini исчерпана. В гибридном режиме остаются доступными локальные данные и сверка с источниками.",
+  localUnavailable: "Локальное распознавание недоступно. Запустите Ollama и скачайте модель, указанную в настройках, или настройте Gemini.",
   recognitionUnavailable: "Сервис распознавания временно недоступен. Попробуйте ещё раз чуть позже.",
 
   menuStart: "Как пользоваться ботом",
@@ -455,7 +455,9 @@ export function genreName(genre: { id: number; name: string }, language: Languag
 export function countryName(country: { iso_3166_1: string; name: string }, language: Language): string {
   if (language === "en") return country.name;
   try {
-    return new Intl.DisplayNames([LOCALES[language]], { type: "region", fallback: "none" }).of(country.iso_3166_1) || country.name;
+    const name = new Intl.DisplayNames([LOCALES[language]], { type: "region", fallback: "none" }).of(country.iso_3166_1) || country.name;
+    // ICU writes some Uzbek names with ʻ (Oʻzbekiston) and others with ‘; the bot's Uzbek text uses ‘ throughout.
+    return language === "uz" ? name.replace(/ʻ/g, "‘") : name;
   } catch {
     return country.name; // Not a region code Intl accepts.
   }
