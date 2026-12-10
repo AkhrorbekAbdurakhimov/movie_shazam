@@ -71,6 +71,8 @@ export const config = {
   /** Who buyers contact about payments, for example @your_username. */
   get supportContact(): string { return process.env.SUPPORT_CONTACT?.trim() ?? ""; },
   get databasePath(): string { return process.env.DATABASE_PATH?.trim() || "data/bot.sqlite"; },
+  /** cookies.txt from a spare YouTube account: YouTube asks servers in data centres to sign in. */
+  get youtubeCookiesFile(): string { return process.env.YOUTUBE_COOKIES_FILE?.trim() ?? ""; },
   /** Days an answer is reused for the same video link; 0 turns the answer cache off. */
   get answerCacheDays(): number { return wholeNumber("ANSWER_CACHE_DAYS", 30); },
   get ollamaUrl(): string { return process.env.OLLAMA_URL ?? "http://127.0.0.1:11434"; },

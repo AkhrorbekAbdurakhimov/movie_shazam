@@ -10,3 +10,5 @@ tools/downloads/
 data/subtitles/**/*.srt
 data/vision-usage.json*
 data/bot.sqlite*
+# Credentials such as YouTube cookies, mounted into the container on the server.
+secrets/

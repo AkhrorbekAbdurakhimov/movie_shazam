@@ -144,6 +144,8 @@ Works best when the frame shows a face, a distinctive set, or on-screen text. If
   // Errors raised by media.ts (MediaError)
   mediaUnavailable: "Video processing is temporarily unavailable. Please send a screenshot for now.",
   clipFailed: "I couldn't process that clip. Use a public Instagram Reel or YouTube link, or upload a file up to 20 MB. Longer videos are analyzed using their first two minutes.",
+  /** YouTube asked the server to sign in, and the server had no cookies or YouTube no longer accepts them. */
+  youtubeBlocked: "YouTube is refusing downloads to my server right now. Please send the video as a file (up to 20 MB) or a screenshot instead.",
   telegramDownloadFailed: "I couldn't download that Telegram file. Please try again.",
   fileTooLarge: (megabytes: number) => `Please send a file smaller than ${megabytes} MB.`,
   notVideoLink: "Please send an Instagram Reel or YouTube video link.",
@@ -266,6 +268,7 @@ Kadrda inson yuzi, o‘ziga xos manzara yoki ekrandagi yozuv bo‘lsa, eng yaxsh
 
   mediaUnavailable: "Hozircha videolarni qayta ishlay olmayman. Iltimos, skrinshot yuboring.",
   clipFailed: "Bu videoni qayta ishlay olmadim. Ochiq Instagram Reels yoki YouTube havolasini yuboring yoki 20 MB gacha fayl yuklang. Uzun videolarning birinchi ikki daqiqasi tahlil qilinadi.",
+  youtubeBlocked: "YouTube hozir serverimga videoni yuklab olishga ruxsat bermayapti. Iltimos, videoni fayl sifatida (20 MB gacha) yoki skrinshot yuboring.",
   telegramDownloadFailed: "Bu Telegram faylini yuklab ololmadim. Iltimos, qayta urinib ko‘ring.",
   fileTooLarge: megabytes => `Iltimos, ${megabytes} MB gacha bo‘lgan fayl yuboring.`,
   notVideoLink: "Iltimos, Instagram Reels yoki YouTube video havolasini yuboring.",
@@ -384,6 +387,7 @@ const ru: Messages = {
 
   mediaUnavailable: "Обработка видео временно недоступна. Пока пришлите, пожалуйста, скриншот.",
   clipFailed: "Не удалось обработать это видео. Пришлите ссылку на публичный Reels из Instagram или видео с YouTube либо загрузите файл до 20 МБ. У длинных видео анализируются первые две минуты.",
+  youtubeBlocked: "YouTube сейчас не даёт моему серверу скачать видео. Пришлите, пожалуйста, видео файлом (до 20 МБ) или скриншот.",
   telegramDownloadFailed: "Не удалось скачать этот файл из Telegram. Попробуйте ещё раз.",
   fileTooLarge: megabytes => `Пришлите файл меньше ${megabytes} МБ.`,
   notVideoLink: "Пришлите ссылку на Reels из Instagram или видео с YouTube.",

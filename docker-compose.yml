@@ -24,8 +24,13 @@ services:
       YTDLP_PATH: /usr/local/bin/yt-dlp
       FFMPEG_PATH: /usr/bin/ffmpeg
       FFPROBE_PATH: /usr/bin/ffprobe
+      # YouTube asks servers in data centres to sign in. Cookies from a spare account go in
+      # ./secrets on the server, outside git and the image; see "YouTube links on a server".
+      YOUTUBE_COOKIES_FILE: /app/secrets/youtube-cookies.txt
     volumes:
       - state:/app/state
+      # Read-only. Without the file, YouTube links may be refused; everything else works.
+      - ./secrets:/app/secrets:ro
     # Lets a search in progress finish on stop or redeploy.
     stop_grace_period: 1m
     # Room for other programs on a shared server. Re-encoding a clip takes about 300 MB

@@ -12,3 +12,4 @@ tools/models
 tools/downloads
 data/*.sqlite*
 data/vision-usage.json*
+secrets

@@ -7,6 +7,7 @@ import { localized, LocalizedError } from "../i18n.js";
 import type { FrameImage } from "./identify.js";
 import { ffmpegLocationArgs, resolveMediaTool, type MediaTool } from "./media-tools.js";
 import { cropFilter, detectSceneBox, parsePgm, type SceneBox } from "./scene-crop.js";
+import { youtubeCookieArgs, youtubeCookiesExpired, youtubeSignInRequired } from "./youtube-cookies.js";
 
 const exec = promisify(execFile);
 export const MAX_VIDEO_SECONDS = 120;
@@ -86,10 +87,18 @@ async function run(tool: MediaTool, args: string[], timeout = 60_000): Promise<s
   try {
     return (await exec(executable, args, { timeout, maxBuffer: 1024 * 1024, windowsHide: true })).stdout;
   } catch (error) {
-    // Log only tool location and code; command arguments may contain private URLs.
-    console.error("media tool failed", { tool, executable, code: (error as NodeJS.ErrnoException).code });
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    const failure = error as NodeJS.ErrnoException & { stderr?: unknown };
+    // Log only tool location and code; command arguments and tool output may contain private URLs.
+    console.error("media tool failed", { tool, executable, code: failure.code });
+    if (failure.code === "ENOENT") {
       throw new MediaError(localized(t => t.mediaUnavailable));
+    }
+    const stderr = typeof failure.stderr === "string" ? failure.stderr : "";
+    if (tool === "yt-dlp" && youtubeSignInRequired(stderr)) {
+      console.warn(youtubeCookiesExpired(stderr)
+        ? "YouTube refused the server: its cookies have expired. Export new ones (README, \"YouTube links on a server\")."
+        : "YouTube refused the server and asks it to sign in. Add or renew YouTube cookies (README, \"YouTube links on a server\").");
+      throw new MediaError(localized(t => t.youtubeBlocked));
     }
     throw new MediaError(localized(t => t.clipFailed));
   }
@@ -146,7 +155,8 @@ export async function prepareVideo(source: { url: string } | { bytes: Buffer }, 
     } else {
       const safeUrl = videoLink(source.url);
       if (!safeUrl) throw new MediaError(localized(t => t.notVideoLink));
-      await run("yt-dlp", ["--ignore-config", "--no-playlist", "--playlist-items", "1", "--no-progress", "--no-simulate",
+      const cookies = await youtubeCookieArgs(safeUrl, dir);
+      await run("yt-dlp", ["--ignore-config", ...cookies, "--no-playlist", "--playlist-items", "1", "--no-progress", "--no-simulate",
         // Full YouTube metadata can exceed several MB; retain just bounded source fields.
         "--print-to-file", "before_dl:%(duration)j", path.join(dir, "source-duration.json"),
         "--print-to-file", "before_dl:%(title)j", path.join(dir, "source-title.json"),

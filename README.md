@@ -527,6 +527,42 @@ docker compose run --rm -u root -v "$PWD/backups:/backups:ro" bot \
 docker compose start
 ```
 
+### YouTube links on a server
+
+YouTube asks servers in data centres to sign in ("Sign in to confirm you're not a bot"), so
+on a VPS its links fail until the bot has cookies from a YouTube account. Instagram links and
+uploads don't need this, and the bot never sends the cookies anywhere but YouTube.
+
+Use a **spare Google account, never your main one**: YouTube may restrict an account that
+signs in from a server. The cookies file signs in as that account, so treat it like a password.
+
+1. Export the cookies the way yt-dlp recommends, so the browser never replaces them: open a
+   private (incognito) window, sign in to YouTube with the spare account, open a new tab and
+   close the YouTube tab, export the youtube.com cookies in Netscape format with a cookies.txt
+   extension such as "Get cookies.txt LOCALLY", then close the private window without signing
+   out. See yt-dlp's [YouTube cookies guide](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies).
+2. Copy the file to the server as `secrets/youtube-cookies.txt` in the project folder:
+
+   ```powershell
+   ssh user@your-server mkdir -p movie_shazam/secrets
+   scp youtube-cookies.txt user@your-server:movie_shazam/secrets/youtube-cookies.txt
+   ```
+
+3. On the server, let only the bot read it (the image runs as user 1000), then apply:
+
+   ```bash
+   chown 1000:1000 secrets/youtube-cookies.txt && chmod 600 secrets/youtube-cookies.txt
+   docker compose up -d
+   ```
+
+The log then shows `YouTube cookies: N youtube.com cookies in /app/secrets/youtube-cookies.txt`.
+`secrets/` is ignored by git and kept out of the image; Compose mounts it read-only, and each
+download uses its own copy, so the file is never changed.
+
+Cookies stop working after a while. When YouTube refuses again, users are asked to send the
+video as a file or a screenshot, and the log says `YouTube refused the server`. Export new
+cookies and copy them over the old file; the next download uses them without a restart.
+
 ## Scripts
 
 | Command | What it does |

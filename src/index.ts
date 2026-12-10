@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { localEvidenceStatus } from "./services/local-evidence.js";
 import { webSearchEnabled } from "./services/web-match.js";
 import { visionUsage } from "./services/vision-budget.js";
+import { youtubeCookieStatus } from "./services/youtube-cookies.js";
 
 async function main(): Promise<void> {
   const me = await bot.api.getMe();
@@ -32,6 +33,7 @@ async function main(): Promise<void> {
       console.error("Video tool unavailable", { tool, executable, code: (error as NodeJS.ErrnoException).code });
     }
   }
+  console.log(`YouTube cookies: ${await youtubeCookieStatus()}`);
   // Also validates the settings at startup rather than on the first search.
   const provider = config.identificationProvider;
   console.log(`Identification: ${provider}` + (provider === "gemini" ? `; answers need ${config.geminiOnlyMinConfidence} confidence or more` : ""));
