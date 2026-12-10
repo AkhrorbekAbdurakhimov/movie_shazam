@@ -18,5 +18,16 @@
     "confirmedBy": "project owner",
     "referenceUrl": "https://www.themoviedb.org/movie/661374",
     "note": "Owner rejected The Matrix and identified Knives Out 2 / Glass Onion. The current clip caption supplies the Uzbek alias and year. This is a reviewed correction, not visual recognition."
+  },
+  {
+    "url": "https://www.instagram.com/reel/DfuexNjgOSj/",
+    "id": 1562642,
+    "type": "movie",
+    "title": "Ghost Soldier",
+    "year": 2026,
+    "captionAliases": ["Arvoh askar"],
+    "confirmedBy": "project owner",
+    "referenceUrl": "https://www.themoviedb.org/movie/1562642",
+    "note": "Yangi TV premiere reel captioned \"Arvoh askar - PREMYERA!\". Gemini answered The Beekeeper (2024), but the film premiered on 2026-11-04, after the model's training. The Uzbek title (\"ghost soldier\"), the plot (a former soldier against a firm seizing his neighbours' land), the reel's poster art and the premiere date match Ghost Soldier. Owner approved this correction on 2026-12-10."
   }
 ]
