@@ -66,6 +66,12 @@ test("Russian counts take the right noun form, and English says 1 search", () =>
   assert.match(messages.ru.welcome(1), /Вы получаете 1 бесплатный поиск,/);
   assert.match(messages.ru.welcome(2), /Вы получаете 2 бесплатных поиска,/);
   assert.match(messages.uz.welcome(5), /Sizga 5 ta bepul qidiruv beriladi,/);
+  // TMDB's API terms require this credit word for word, so every language keeps the English sentence.
+  for (const language of LANGUAGES) {
+    const terms = messages[language].terms(5);
+    assert.ok(terms.includes("This bot uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."), language);
+    assert.ok(terms.includes("https://www.themoviedb.org"), `${language} links to TMDB`);
+  }
   assert.match(messages.ru.votes(12_345), /^12\s345 голосов$/);
   assert.equal(messages.uz.votes(1), "1 ta ovoz", "Uzbek nouns stay singular after a number");
   assert.deepEqual([messages.en.packLabel(1, 3), messages.en.packLabel(10, 30)], ["1 search · 3 ⭐", "10 searches · 30 ⭐"]);
