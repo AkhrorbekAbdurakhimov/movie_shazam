@@ -31,6 +31,9 @@ async function main(): Promise<void> {
       console.error("Video tool unavailable", { tool, executable, code: (error as NodeJS.ErrnoException).code });
     }
   }
+  // Also validates the settings at startup rather than on the first search.
+  const provider = config.identificationProvider;
+  console.log(`Identification: ${provider}` + (provider === "gemini" ? `; answers need ${config.geminiOnlyMinConfidence} confidence or more` : ""));
   const evidence = await localEvidenceStatus();
   console.log(`Local evidence: ${evidence.enabled ? "enabled" : "disabled"}; speech assets ${evidence.speechAssets ? "installed" : "missing"}; OCR assets ${evidence.ocrAssets ? "installed" : "missing"}`);
   if (!webSearchEnabled()) console.log("Web image search: disabled (no VISION_API_KEY)");

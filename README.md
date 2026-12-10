@@ -137,6 +137,10 @@ regardless of confidence. Explicit `ollama` mode also keeps local title guesses
 diagnostic; confirmed sources, caption matches and supported local subtitle
 matches can still return titles. If both vision providers fail, the bot reports an
 availability error. Gemini-only mode reports quota exhaustion explicitly.
+In `gemini` mode no local model can support a weaker answer, so Gemini answers below
+`GEMINI_ONLY_MIN_CONFIDENCE` are withheld. The default is 0.75, the floor in every mode;
+the [server deployment](#deploy-on-a-linux-server) sets 0.90, the bar hybrid mode applies
+without local agreement.
 One retry is allowed for temporary HTTP 500/502/503/504 errors. A spent model's quota is never retried; no paid-provider fallback is used. Gemini 3/4 requests use low thinking to bound
 latency; requests time out after 90 seconds.
 Confidence is self-reported, not measured accuracy. Results below 0.75 are withheld.
@@ -283,6 +287,149 @@ confirms quota at check time. Hybrid and Gemini modes require the main Gemini ch
 to succeed; a failing fallback is reported but does not block. When `VISION_API_KEY`
 is set, it also sends one tiny web-detection request (one billed unit) to confirm the
 Cloud Vision API and billing are enabled. No Anthropic key is needed.
+
+## Deploy on a Linux server
+
+The bot can run around the clock on a small Linux server (VPS) with Docker. The
+`Dockerfile` builds the TypeScript and adds ffmpeg/ffprobe, the newest yt-dlp release,
+and Deno, which yt-dlp needs to solve YouTube's JavaScript challenges.
+`docker-compose.yml` holds the server's settings, and they override `.env`:
+
+- `IDENTIFICATION_PROVIDER=gemini`: there is no GPU for Ollama. Gemini answers need at
+  least 0.90 confidence (`GEMINI_ONLY_MIN_CONFIDENCE`), the bar hybrid mode applies when
+  the local model does not agree. Weaker answers are withheld and cost the user nothing.
+- `LOCAL_EVIDENCE_ENABLED=false`: Whisper and Tesseract are not installed
+  (`npm run setup:local` is Windows-only), so there is no local OCR or speech, and the
+  subtitle catalog, which matches that evidence, finds nothing. Gemini gets frames cropped
+  to the film, so a caption in the black bars of a repost is not read.
+- `DATABASE_PATH` and `VISION_USAGE_PATH` point into the `state` volume at `/app/state`,
+  which keeps `bot.sqlite` (balances, Stars payments, search log) and `vision-usage.json`
+  across restarts and redeploys. `data/confirmed-matches.json` and `data/subtitles/` come
+  from the image, so edits to them arrive with the next update.
+- `YTDLP_PATH`, `FFMPEG_PATH` and `FFPROBE_PATH` point at the image's own tools.
+
+A copy of the PC's `.env` therefore works as it is: its provider, Ollama settings and
+Windows tool paths are ignored. To change one of these settings on the server, edit
+`docker-compose.yml`.
+
+### Requirements
+
+- A Linux VPS (x86-64 or ARM64) with [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/).
+  No GPU and no open ports: the bot polls Telegram over outbound HTTPS.
+- 2 vCPUs and 2 GB of RAM are comfortable. Re-encoding a downloaded clip is the heaviest
+  step: on a desktop CPU, a two-minute 1080×1920 clip took 31 s and 260 MB of memory on
+  one core, 17 s and 300 MB on two. The bot runs up to two searches at once and each link
+  download must finish within 120 seconds, so one slow core risks timeouts on long clips.
+- The image is about 1.3 GB. Allow 5 GB of free disk for it, rebuilds and backups.
+- Only one bot process may poll Telegram at a time. Stop the bot on the PC before
+  starting it on the server; while two run, they knock each other off with
+  `409: Conflict` errors in the log.
+- YouTube and Instagram often refuse downloads from data-centre IP addresses, so a link
+  that works at home can fail on a server. Uploaded clips and screenshots don't depend on
+  this; try a few links after deploying.
+
+### First deploy
+
+On the server (a private repository needs a deploy key or access token there):
+
+```bash
+git clone https://github.com/AkhrorbekAbdurakhimov/movie_shazam.git
+cd movie_shazam
+```
+
+Copy `.env` from the project folder on the PC, then run `chmod 600 .env` on the server:
+
+```powershell
+scp .env user@your-server:movie_shazam/.env
+```
+
+Build the image (a few minutes) and check the credentials. The check sends one tiny Gemini
+request per model and, when `VISION_API_KEY` is set, uses one billed Vision unit:
+
+```bash
+docker compose build
+docker compose run --rm bot node dist/check.js
+```
+
+Stop the bot on the PC. If the PC has user balances or payments in `data\bot.sqlite`,
+move them now, before the server bot starts. The command copies `bot.sqlite`,
+`bot.sqlite-wal` and `vision-usage.json`; leave out any that don't exist. Never copy
+`bot.sqlite` without its `-wal` file: after an unclean stop, recent payments may be only
+in the `-wal` file.
+
+```powershell
+ssh user@your-server mkdir -p movie_shazam/import
+scp data\bot.sqlite data\bot.sqlite-wal data\vision-usage.json user@your-server:movie_shazam/import/
+```
+
+Then load them into the state volume on the server:
+
+```bash
+docker compose run --rm -u root -v "$PWD/import:/import:ro" bot \
+  sh -c 'rm -f /app/state/bot.sqlite* && cp /import/* /app/state/ && chown -R node:node /app/state'
+```
+
+Start the bot and follow its log:
+
+```bash
+docker compose up -d
+docker compose logs -f
+```
+
+The log shows `Movie Shazam running as @…`, `ready` for yt-dlp, ffmpeg and ffprobe, and
+`Identification: gemini; answers need 0.9 confidence or more`. Ctrl+C stops following
+the log; the bot keeps running. Send it a screenshot to confirm, and check `/balance`
+(or `/stats` as an admin) before deleting `import/`.
+
+### Running and updating
+
+- `docker compose ps` shows whether the bot is running; `docker compose logs --since 1h`
+  shows recent output. Logs rotate, so they cannot fill the disk.
+- The bot restarts after a crash or a server reboot. `docker compose stop` stops it until
+  `docker compose start`, and `docker compose restart` restarts it.
+- `docker compose down` removes the container but keeps the state volume. **Never add
+  `-v`**: `docker compose down -v` deletes every balance and payment record.
+
+To update after pushing changes from the PC:
+
+```bash
+git pull && docker compose up -d --build
+```
+
+A rebuild also fetches the newest yt-dlp release when there is one, so when YouTube or
+Instagram links start failing, `docker compose up -d --build` alone updates it. The bot
+restarts on every rebuild, even when nothing changed; a search in progress gets up to a
+minute to finish. About once a month, pick up security updates for Node, ffmpeg and the
+other Debian packages with a full rebuild:
+
+```bash
+docker compose build --pull --no-cache && docker compose up -d
+```
+
+### Back up the state volume
+
+The state volume holds what users paid for: back it up regularly and keep copies off the
+server. The bot stops while the files are copied, so the database is consistent; Telegram
+keeps new messages until it is back a few seconds later. `docker compose stop` waits up to
+a minute for a search in progress.
+
+```bash
+mkdir -p backups
+docker compose stop
+docker compose run --rm -u root -v "$PWD/backups:/backups" bot \
+  tar -czf "/backups/state-$(date +%F-%H%M).tar.gz" -C /app/state .
+docker compose start
+```
+
+To restore an archive, replacing the current state:
+
+```bash
+docker compose stop
+docker compose run --rm -u root -v "$PWD/backups:/backups:ro" bot \
+  sh -c 'rm -f /app/state/* && tar -xzf /backups/state-YYYY-MM-DD-HHMM.tar.gz -C /app/state && chown -R node:node /app/state'
+docker compose start
+```
+
 ## Scripts
 
 | Command | What it does |
@@ -345,6 +492,8 @@ src/
 tools/                  local setup, OCR worker, real-media checks
 eval/                   labeled clips and model-comparison results
 data/                   confirmed matches and the subtitle catalog
+Dockerfile              server image: Node, ffmpeg, yt-dlp, Deno
+docker-compose.yml      server settings and the state volume
 ```
 
 ## Roadmap

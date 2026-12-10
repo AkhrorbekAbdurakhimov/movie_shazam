@@ -9,6 +9,14 @@ function wholeNumber(name: string, fallback: number): number {
   return value;
 }
 
+/** A number from 0 to 1 from the environment, or the default when unset or empty. */
+function fraction(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  const value = raw ? Number(raw) : fallback;
+  if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error(`${name} must be a number from 0 to 1`);
+  return value;
+}
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -37,6 +45,11 @@ export const config = {
     }
     return value;
   },
+  /**
+   * In gemini mode no local model can support a weaker answer, so candidates below this
+   * self-reported confidence are withheld. The default, 0.75, is the floor in every mode.
+   */
+  get geminiOnlyMinConfidence(): number { return fraction("GEMINI_ONLY_MIN_CONFIDENCE", 0.75); },
   get geminiApiKey(): string { return process.env.GEMINI_API_KEY?.trim() ?? ""; },
   get geminiModel(): string { return process.env.GEMINI_MODEL ?? "gemini-3.6-flash"; },
   /** Asked when the main model is out of quota or overloaded. Set it empty to disable. */

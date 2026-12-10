@@ -1,0 +1,35 @@
+# Runs the bot around the clock on a Linux server. See "Deploy" in README.md.
+# A fixed project name keeps the state volume (movie-shazam_state) the same in any folder.
+name: movie-shazam
+
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    init: true # reaps the ffmpeg and yt-dlp processes the bot starts
+    env_file: .env
+    # These override .env, which may be a copy of the Windows PC's file.
+    environment:
+      # No GPU or Ollama here: Gemini answers alone, held to the 0.90 bar that hybrid
+      # mode applies when the local model does not agree.
+      IDENTIFICATION_PROVIDER: gemini
+      GEMINI_ONLY_MIN_CONFIDENCE: "0.90"
+      # Local Whisper and Tesseract are not installed in the image.
+      LOCAL_EVIDENCE_ENABLED: "false"
+      # User balances, Stars payments and the Vision count live in the state volume.
+      DATABASE_PATH: /app/state/bot.sqlite
+      VISION_USAGE_PATH: /app/state/vision-usage.json
+      # The image's own tools, not Windows paths. Full paths: the bot passes FFMPEG_PATH
+      # to yt-dlp's --ffmpeg-location, which does not search PATH.
+      YTDLP_PATH: /usr/local/bin/yt-dlp
+      FFMPEG_PATH: /usr/bin/ffmpeg
+      FFPROBE_PATH: /usr/bin/ffprobe
+    volumes:
+      - state:/app/state
+    # Lets a search in progress finish on stop or redeploy.
+    stop_grace_period: 1m
+    logging:
+      driver: local # rotates logs so they cannot fill the disk
+
+volumes:
+  state:
