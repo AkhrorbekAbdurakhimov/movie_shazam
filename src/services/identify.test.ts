@@ -223,6 +223,30 @@ test("provider routing, schema validation, and failure fallback", async (t) => {
       assert.deepEqual(geminiModels(), ["main"]);
       geminiStatus = 200;
     });
+    await t.test("gemini-only mode can hold answers to a higher bar than the 0.75 floor", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = "";
+      geminiStatus = 200; remoteResult = result(0.85);
+      assert.equal((await identifyFromFrames([frame])).identified, true, "by default 0.75 is enough");
+      process.env.GEMINI_ONLY_MIN_CONFIDENCE = "0.90";
+      try {
+        const withheld = await identifyFromFrames([frame]);
+        assert.equal(withheld.identified, false);
+        assert.equal(canPublishIdentification(withheld), false);
+        remoteResult = result(0.9);
+        assert.equal((await identifyFromFrames([frame])).identified, true, "an answer at the bar is kept");
+        process.env.GEMINI_FALLBACK_MODEL = FALLBACK; geminiStatus = 429; fallbackResult = result(0.85);
+        assert.equal((await identifyFromFrames([frame])).identified, false, "a fallback answer meets the same bar");
+        process.env.IDENTIFICATION_PROVIDER = "hybrid"; geminiStatus = 200; localFails = false;
+        localResult = result(0.85); remoteResult = result(0.85);
+        assert.equal((await identifyFromFrames([frame])).identified, true, "hybrid mode keeps its own rule: local agreement");
+        process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_ONLY_MIN_CONFIDENCE = "1.5"; calls.length = 0;
+        await assert.rejects(identifyFromFrames([frame]), /GEMINI_ONLY_MIN_CONFIDENCE/);
+        assert.equal(calls.length, 0, "a bad setting fails before any Gemini request");
+      } finally {
+        delete process.env.GEMINI_ONLY_MIN_CONFIDENCE;
+        remoteResult = result(0.85); fallbackResult = result(0.95);
+      }
+    });
   } finally {
     globalThis.fetch = originalFetch;
     for (const key of Object.keys(process.env)) if (!(key in originalEnv)) delete process.env[key];

@@ -1,0 +1,14 @@
+# Keep secrets, runtime state and large local files out of the build context.
+.git
+.claude
+node_modules
+dist
+tmp
+*.log
+.env
+.env.*
+tools/bin
+tools/models
+tools/downloads
+data/*.sqlite*
+data/vision-usage.json*

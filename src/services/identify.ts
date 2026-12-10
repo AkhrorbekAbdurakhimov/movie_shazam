@@ -167,11 +167,18 @@ export async function identifyFromFrames(frames: FrameImage[], hint?: string): P
   if (!frames.length) throw new Error("identifyFromFrames called with no frames");
   const provider = config.identificationProvider;
   if (provider === "gemini") {
-    try { return await identifyGeminiWithFallback(frames, hint); }
+    const minimum = config.geminiOnlyMinConfidence; // Read first: a bad setting must not spend quota.
+    let remote: Identification;
+    try { remote = await identifyGeminiWithFallback(frames, hint); }
     catch (error) {
       if (error instanceof GeminiHttpError && error.status === 429) throw new IdentificationError("Gemini quota reached. Local evidence and source matching remain available in hybrid mode.");
       throw error;
     }
+    // Without a local model to agree, a deployment can hold Gemini to hybrid mode's 0.90 bar.
+    if (remote.identified && remote.candidates[0]!.confidence < minimum) {
+      return unidentified("The Gemini candidate is below GEMINI_ONLY_MIN_CONFIDENCE.");
+    }
+    return remote;
   }
   if (provider === "ollama") return { ...await identifyOllama(frames, hint), tentative: true };
   // Gemini never sees the local guess, so both requests run at once. The local answer is
