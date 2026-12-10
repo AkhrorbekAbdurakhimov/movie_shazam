@@ -21,7 +21,7 @@ async function main(): Promise<void> {
   console.log(answerCache.days ? `Answer cache: answers are reused for ${answerCache.days} days when the same link is sent again`
     : "Answer cache: disabled (ANSWER_CACHE_DAYS=0)");
   if (!config.supportContact) console.warn("SUPPORT_CONTACT is not set: /paysupport cannot tell buyers whom to contact.");
-  if (!config.adminUserIds.size) console.warn("ADMIN_USER_IDS is not set: nobody can use /refund or /stats.");
+  if (!config.adminUserIds.size) console.warn("ADMIN_USER_IDS is not set: nobody can use /refund, /stats or /wrong.");
   for (const tool of ["yt-dlp", "ffmpeg", "ffprobe"] as const) {
     const executable = resolveMediaTool(tool);
     try {

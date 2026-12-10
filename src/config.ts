@@ -62,7 +62,7 @@ export const config = {
   get freeSearches(): number { return wholeNumber("FREE_SEARCHES", 5); },
   /** Packs sold for Telegram Stars, as credits:stars pairs. */
   get creditPacks(): CreditPack[] { return parsePacks(process.env.CREDIT_PACKS?.trim() || "10:30,50:120"); },
-  /** Telegram user ids with unlimited searches and the /refund and /stats commands. */
+  /** Telegram user ids with unlimited searches and the /refund, /stats and /wrong commands. */
   get adminUserIds(): Set<number> {
     const ids = (process.env.ADMIN_USER_IDS ?? "").split(",").map(id => id.trim()).filter(Boolean).map(Number);
     if (ids.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new Error("ADMIN_USER_IDS must be comma-separated Telegram user ids");

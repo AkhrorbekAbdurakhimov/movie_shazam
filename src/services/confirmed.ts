@@ -20,13 +20,21 @@ async function reviewedMatches(file: string) {
   }
 }
 
+/** The reviewed answer for each confirmed link, by link key. The first entry for a link wins. */
+export async function confirmedLinks(registry = REGISTRY): Promise<Map<string, MediaReference>> {
+  const links = new Map<string, MediaReference>();
+  for (const item of await reviewedMatches(registry)) {
+    const key = linkKey(item.url);
+    if (key && !links.has(key)) links.set(key, { id: item.id, type: item.type });
+  }
+  return links;
+}
+
 /** Manually reviewed source matches are separate from blind recognition evaluation. */
 export async function confirmedMatch(url: string, registry = REGISTRY): Promise<MediaReference | null> {
   const target = linkKey(url);
   if (!target) return null;
-  const matches = await reviewedMatches(registry);
-  const match = matches.find(item => linkKey(item.url) === target);
-  return match ? { id: match.id, type: match.type } : null;
+  return (await confirmedLinks(registry)).get(target) ?? null;
 }
 
 /** Reviewed translations apply to explicit caption titles, never to visual guesses. */

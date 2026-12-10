@@ -82,6 +82,11 @@ export function linkKey(text: string): string | null {
   return parsed.hostname.endsWith("instagram.com") ? `instagram:${parsed.pathname.split("/")[2]}` : canonical;
 }
 
+/** A link with this key, in the form data/confirmed-matches.json takes: linkKey(keyUrl(key)) is key. */
+export function keyUrl(key: string): string {
+  return key.startsWith("instagram:") ? `https://www.instagram.com/p/${key.slice("instagram:".length)}/` : key;
+}
+
 async function run(tool: MediaTool, args: string[], timeout = 60_000): Promise<string> {
   const executable = resolveMediaTool(tool);
   try {

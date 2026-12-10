@@ -1,8 +1,9 @@
 import { InlineKeyboard, type Bot, type Context } from "grammy";
 import { config } from "./config.js";
-import { messages, type Language } from "./i18n.js";
+import { messages, type Language, type Messages } from "./i18n.js";
 import type { Ledger } from "./services/ledger.js";
 import { checkoutProblem, invoicePayload, purchasedCredits, type CreditPack } from "./services/pricing.js";
+import type { AnswerVotes, VoteStats } from "./services/votes.js";
 
 export function packKeyboard(packs: CreditPack[], language: Language): InlineKeyboard {
   const keyboard = new InlineKeyboard();
@@ -10,15 +11,24 @@ export function packKeyboard(packs: CreditPack[], language: Language): InlineKey
   return keyboard;
 }
 
-const isAdmin = (ctx: Context) => Boolean(ctx.from && config.adminUserIds.has(ctx.from.id));
+export const isAdmin = (ctx: Context) => Boolean(ctx.from && config.adminUserIds.has(ctx.from.id));
+
+const percent = (part: number, whole: number) => (whole ? Math.round(part / whole * 100) : 0);
+
+/** The /stats lines on 👍/👎 votes: in all, then the share right for each source that has votes. */
+function voteLines(stats: VoteStats, t: Messages): string[] {
+  if (!stats.up && !stats.down) return [t.statsNoVotes];
+  return [t.statsVotes(stats.up, stats.down, percent(stats.up, stats.up + stats.down)),
+    ...stats.sources.map(({ source, up, down }) => t.statsSourceVotes(source, up, up + down, percent(up, up + down)))];
+}
 
 /**
  * Telegram Stars payments for search packs. Telegram requires Stars for digital goods sold
  * in bots, and a /paysupport command for payment questions. Register these before the
  * media handler so that commands are not treated as search requests. `languageOf` gives the
- * language to answer each update in.
+ * language to answer each update in; `votes` adds the answers' 👍/👎 votes to /stats.
  */
-export function registerPayments(bot: Bot, ledger: Ledger, languageOf: (ctx: Context) => Language): void {
+export function registerPayments(bot: Bot, ledger: Ledger, languageOf: (ctx: Context) => Language, votes: AnswerVotes): void {
   const packs = config.creditPacks;
   const text = (ctx: Context) => messages[languageOf(ctx)];
 
@@ -92,10 +102,11 @@ export function registerPayments(bot: Bot, ledger: Ledger, languageOf: (ctx: Con
     const searches = stats.answered + stats.missed;
     await ctx.reply([
       t.statsUsers(stats.users),
-      t.statsSearches(searches, stats.answered, searches ? Math.round(stats.answered / searches * 100) : 0),
+      t.statsSearches(searches, stats.answered, percent(stats.answered, searches)),
       t.statsErrors(stats.errors),
       t.statsAnswers(stats.free, stats.paid),
       t.statsPayments(stats.payments, stats.stars, stats.refunds),
+      ...voteLines(votes.stats(), t),
     ].join("\n"));
   });
 }

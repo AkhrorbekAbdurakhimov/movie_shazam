@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { downloadTelegram, extractCaption, framesFromVideo, imageDocumentType, linkKey, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MediaError, videoLink } from "./media.js";
+import { downloadTelegram, extractCaption, framesFromVideo, imageDocumentType, keyUrl, linkKey, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MediaError, videoLink } from "./media.js";
+
+test("a link key turns back into a link with the same key, for data/confirmed-matches.json", () => {
+  for (const link of ["https://www.instagram.com/reel/DgMatrix001/?igsh=tracking", "https://instagram.com/kino_uz/p/DgMatrix001/",
+    "https://youtube.com/shorts/abc-123?si=tracking", "https://youtu.be/abc-123", "https://www.youtube.com/watch?v=abc-123&t=3"]) {
+    const key = linkKey(link)!;
+    assert.equal(linkKey(keyUrl(key)), key, link);
+  }
+  assert.equal(keyUrl("instagram:DgMatrix001"), "https://www.instagram.com/p/DgMatrix001/");
+  assert.equal(keyUrl("https://youtu.be/abc-123"), "https://youtu.be/abc-123");
+});
 
 test("screenshots sent as files are accepted in formats both providers read", () => {
   assert.equal(imageDocumentType("image/png"), "image/png");

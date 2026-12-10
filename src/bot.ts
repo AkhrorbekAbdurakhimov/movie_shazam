@@ -4,25 +4,28 @@ import { formatAlternatives, formatCachedAnswer, formatCaptionAttribution, forma
 import { isLanguage, LANGUAGE_NAMES, LANGUAGE_PROMPT, LANGUAGES, messages, type Language } from "./i18n.js";
 import { checkRateLimit } from "./ratelimit.js";
 import { IdentificationError, identifyFromFrames, type FrameImage } from "./services/identify.js";
-import { findMedia, getMedia, posterUrl } from "./services/tmdb.js";
+import { findMedia, getMedia, posterUrl, type MovieDetails } from "./services/tmdb.js";
 import { confirmedMatch } from "./services/confirmed.js";
 import { captionMatch } from "./services/caption-match.js";
 import { canPublishIdentification } from "./services/publication.js";
 import { premiereConflict } from "./services/premiere.js";
-import { downloadTelegram, imageDocumentType, prepareVideo, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MediaError, videoLink } from "./services/media.js";
+import { downloadTelegram, imageDocumentType, linkKey, prepareVideo, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MediaError, videoLink } from "./services/media.js";
 import { extractLocalEvidence, evidencePrompt } from "./services/local-evidence.js";
 import { findSubtitleMatch } from "./services/subtitle-match.js";
 import { webSearch } from "./services/web-match.js";
 import { deliverAnswer, Ledger, openDatabase, type AnswerSource } from "./services/ledger.js";
 import { AnswerCache, type CachedAnswer } from "./services/answer-cache.js";
 import { UserLanguages } from "./services/user-languages.js";
+import { AnswerVotes } from "./services/votes.js";
 import { packKeyboard, registerPayments } from "./payments.js";
+import { registerFeedback, voteKeyboard } from "./feedback.js";
 
 export const bot = new Bot(config.telegramToken);
 const database = openDatabase(config.databasePath);
 export const ledger = new Ledger(database, config.freeSearches, config.adminUserIds);
 export const answerCache = new AnswerCache(database, config.answerCacheDays);
 export const languages = new UserLanguages(database);
+export const votes = new AnswerVotes(database);
 
 /** The language picked with /language, or else the user's Telegram app language. */
 const languageOf = (ctx: Context): Language => languages.forUser(ctx.from);
@@ -57,9 +60,12 @@ bot.callbackQuery(/^lang:(\w+)$/, async (ctx) => {
   const { text, options } = welcome(language);
   await ctx.editMessageText(text, options).catch(() => {});
 });
-registerPayments(bot, ledger, languageOf);
+registerPayments(bot, ledger, languageOf, votes);
+registerFeedback(bot, votes, languageOf);
 
 const HTML = { parse_mode: "HTML", link_preview_options: { is_disabled: true } } as const;
+/** The 👍/👎 buttons for a card, or none when its vote record could not be kept. */
+type Buttons = { reply_markup?: InlineKeyboard };
 const activeUsers = new Set<number>();
 /** Downloads a clip and samples its frames. Tests replace it, since they run without yt-dlp or ffmpeg. */
 export const clips = { prepare: prepareVideo };
@@ -116,15 +122,19 @@ async function processMedia(ctx: Context): Promise<void> {
     const statusId = status.message_id;
     // Only a delivered answer uses a search; if delivery fails, the search is given back.
     // A delivered answer is then shared with later senders of the same link.
-    const answer = async (source: AnswerSource, send: (footer: string) => Promise<unknown>, shared?: CachedAnswer) => {
-      await deliverAnswer(ledger, userId, source, send, language);
+    // Every card carries 👍/👎 buttons; a vote is tied to what the card answered, and from where.
+    const answer = async (source: AnswerSource, movie: MovieDetails, send: (footer: string, buttons: Buttons) => Promise<unknown>, shared?: CachedAnswer) => {
+      const token = votes.record({ source, reference: { id: movie.id, type: movie.media_type ?? "movie" }, title: movie.title,
+        year: Number(movie.release_date?.slice(0, 4)) || undefined, linkKey: (link && linkKey(link)) || undefined });
+      const buttons: Buttons = token ? { reply_markup: voteKeyboard(token, language) } : {};
+      await deliverAnswer(ledger, userId, source, footer => send(footer, buttons), language);
       if (link && shared) answerCache.put(link, shared);
     };
     const confirmed = link ? await confirmedMatch(link) : null;
     if (confirmed) {
       const movie = await getMedia(confirmed, language);
-      await answer("confirmed", footer => ctx.api.editMessageText(chatId, statusId,
-        `${t.confirmedForClip}\n\n` + formatMovie(movie, 1, language) + footer, HTML));
+      await answer("confirmed", movie, (footer, buttons) => ctx.api.editMessageText(chatId, statusId,
+        `${t.confirmedForClip}\n\n` + formatMovie(movie, 1, language) + footer, { ...HTML, ...buttons }));
       return;
     }
     // Any other link answered before is answered again from TMDB alone: no download, AI
@@ -132,7 +142,8 @@ async function processMedia(ctx: Context): Promise<void> {
     const cached = link ? answerCache.get(link) : null;
     if (link && cached) {
       const movie = await getMedia(cached.reference, language);
-      await answer("cached", footer => ctx.api.editMessageText(chatId, statusId, formatCachedAnswer(cached, movie, link, language) + footer, HTML));
+      await answer("cached", movie, (footer, buttons) => ctx.api.editMessageText(chatId, statusId,
+        formatCachedAnswer(cached, movie, link, language) + footer, { ...HTML, ...buttons }));
       return;
     }
     let frames: FrameImage[];
@@ -165,17 +176,17 @@ async function processMedia(ctx: Context): Promise<void> {
     const captionReference = await captionMatch(platformCaption);
     if (captionReference) {
       const movie = await getMedia(captionReference, language);
-      await answer("caption", footer => ctx.api.editMessageText(chatId, statusId,
+      await answer("caption", movie, (footer, buttons) => ctx.api.editMessageText(chatId, statusId,
         formatCaptionAttribution(captionReference, language) + "\n\n" + formatMovie(movie, 1, language) +
-        (link ? `\n\n${formatOriginalPost(link, language)}` : "") + footer, HTML), { source: "caption", reference: captionReference });
+        (link ? `\n\n${formatOriginalPost(link, language)}` : "") + footer, { ...HTML, ...buttons }), { source: "caption", reference: captionReference });
       return;
     }
     // Pages showing the same image often name the film. Optional: needs VISION_API_KEY.
     const webMatch = (await webSearch(sceneFrames)).match;
     if (webMatch) {
       const movie = await getMedia(webMatch.reference, language);
-      await answer("web", footer => ctx.api.editMessageText(chatId, statusId,
-        formatWebAttribution(webMatch, language) + "\n\n" + formatMovie(movie, 1, language) + footer, HTML), { source: "web", ...webMatch });
+      await answer("web", movie, (footer, buttons) => ctx.api.editMessageText(chatId, statusId,
+        formatWebAttribution(webMatch, language) + "\n\n" + formatMovie(movie, 1, language) + footer, { ...HTML, ...buttons }), { source: "web", ...webMatch });
       return;
     }
     // Reposted captions often contain unrelated adverts. Only explicit catalog titles
@@ -191,8 +202,8 @@ async function processMedia(ctx: Context): Promise<void> {
       const catalog = await findMedia(subtitleMatch.title, subtitleMatch.year);
       if (catalog?.id === subtitleMatch.reference.id && catalog.type === subtitleMatch.reference.type) {
         const movie = await getMedia(catalog, language);
-        await answer("subtitle", footer => ctx.api.editMessageText(chatId, statusId,
-          formatSubtitleAttribution(subtitleMatch, language) + "\n\n" + formatMovie(movie, 1, language) + footer, HTML),
+        await answer("subtitle", movie, (footer, buttons) => ctx.api.editMessageText(chatId, statusId,
+          formatSubtitleAttribution(subtitleMatch, language) + "\n\n" + formatMovie(movie, 1, language) + footer, { ...HTML, ...buttons }),
           { source: "subtitle", reference: subtitleMatch.reference, matchedQuotes: subtitleMatch.matchedQuotes });
         return;
       }
@@ -240,7 +251,7 @@ async function processMedia(ctx: Context): Promise<void> {
     // The user's own clue can steer the models, so only an answer from the clip alone is shared.
     const shared: CachedAnswer | undefined = userClue ? undefined : { source: "vision", reference: tmdbId, alternatives };
 
-    await answer("vision", async footer => {
+    await answer("vision", movie, async (footer, buttons) => {
       await ctx.api.deleteMessage(chatId, statusId).catch(() => {});
       const card = text + footer;
       const poster = posterUrl(movie.poster_path);
@@ -248,11 +259,11 @@ async function processMedia(ctx: Context): Promise<void> {
       // either way, the answer is still sent as text.
       if (poster && card.length <= 1024) {
         try {
-          await ctx.replyWithPhoto(new InputFile({ url: poster }), { caption: card, parse_mode: "HTML" });
+          await ctx.replyWithPhoto(new InputFile({ url: poster }), { caption: card, parse_mode: "HTML", ...buttons });
           return;
         } catch { console.warn("Poster could not be sent; replying with text."); }
       }
-      await ctx.reply(card, HTML);
+      await ctx.reply(card, { ...HTML, ...buttons });
     }, shared);
   } catch (error) {
     try { ledger.recordUncharged(userId, "error"); } catch { /* Statistics only. */ }

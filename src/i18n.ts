@@ -97,6 +97,13 @@ Works best when the frame shows a face, a distinctive set, or on-screen text. If
   trailer: "Trailer",
   alsoCouldBe: "Could also be:",
 
+  // The vote buttons under each movie card (feedback.ts)
+  voteRight: "👍 Right",
+  voteWrong: "👎 Wrong",
+  /** Short pop-ups (toasts) after a tap on a vote button. */
+  voteThanksRight: "👍 Thanks for the feedback!",
+  voteThanksWrong: "👎 Thanks for letting me know.",
+
   // Searches and Telegram Stars (pricing.ts, payments.ts)
   buy: "Choose a pack. A search is used only when I find the movie, and paid searches never expire.",
   packLabel: (credits: number, stars: number) => `${credits} ${enPlural(credits, "search", "searches")} · ${stars} ⭐`,
@@ -124,6 +131,7 @@ Works best when the frame shows a face, a distinctive set, or on-screen text. If
     `• Everyone gets ${free} free ${enPlural(free, "search", "searches")}. After that, searches are sold in packs for Telegram Stars.`,
     "• A search is used only when the bot shows a movie or series card. If it can't identify the movie, nothing is used.",
     "• Answers come from public sources and AI models and can be wrong. Check the details before relying on them.",
+    "• You can rate each answer with 👍 or 👎. A vote is stored with your user id, the answer and, if you sent a link, that link without tracking parameters. Votes are used only to measure and correct the bot's answers, and voting doesn't change your balance.",
     "• Paid searches never expire. For refunds or payment problems, use /paysupport.",
     "• Movie data and images come from TMDB: https://www.themoviedb.org. This bot uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.",
   ].join("\n"),
@@ -141,6 +149,13 @@ Works best when the frame shows a face, a distinctive set, or on-screen text. If
   statsErrors: (errors: number) => `⚠️ Errors: ${errors}`,
   statsAnswers: (free: number, paid: number) => `🎁 Free answers: ${free} · 💳 Paid answers: ${paid}`,
   statsPayments: (payments: number, stars: number, refunds: number) => `⭐ Payments: ${payments} (${stars} Stars) · Refunds: ${refunds}`,
+  statsVotes: (up: number, down: number, percent: number) => `🗳 Votes: 👍 ${up} · 👎 ${down} · ${percent}% right`,
+  statsNoVotes: "🗳 Votes: none yet",
+  /** One line per answer source, such as vision or caption: how many of its votes are 👍. */
+  statsSourceVotes: (source: string, right: number, votes: number, percent: number) => `• ${source}: ${right} of ${votes} right (${percent}%)`,
+  wrongNone: "👎 No answer to a link has been voted wrong yet.",
+  wrongTitle: "👎 Answers to links voted wrong, newest first. To correct one, add its link with the right TMDB id to data/confirmed-matches.json; links corrected there are left out. Uploads have no link and count only in /stats.",
+  wrongMore: (count: number) => `…and ${count} more.`,
 
   // Errors raised by media.ts (MediaError)
   mediaUnavailable: "Video processing is temporarily unavailable. Please send a screenshot for now.",
@@ -225,6 +240,11 @@ Kadrda inson yuzi, o‘ziga xos joy yoki ekrandagi yozuv bo‘lsa, eng yaxshi na
   trailer: "Treyler",
   alsoCouldBe: "Boshqa variantlar:",
 
+  voteRight: "👍 To‘g‘ri",
+  voteWrong: "👎 Noto‘g‘ri",
+  voteThanksRight: "👍 Fikringiz uchun rahmat!",
+  voteThanksWrong: "👎 Xabar berganingiz uchun rahmat.",
+
   buy: "To‘plamni tanlang. Qidiruv faqat filmni topganimda sarflanadi, pullik qidiruvlarning esa muddati tugamaydi.",
   packLabel: (credits, stars) => `${credits} ta qidiruv · ${stars} ⭐`,
   paywall: free => `🎟 Siz ${free} ta bepul qidiruvingizni ishlatib bo‘ldingiz.\n\nTelegram Stars evaziga yana sotib oling. Qidiruv faqat filmni topganimda sarflanadi, pullik qidiruvlarning esa muddati tugamaydi.`,
@@ -251,6 +271,7 @@ Kadrda inson yuzi, o‘ziga xos joy yoki ekrandagi yozuv bo‘lsa, eng yaxshi na
     `• Har bir foydalanuvchiga ${free} ta bepul qidiruv beriladi. Undan keyin qidiruvlar Telegram Stars evaziga to‘plam holida sotiladi.`,
     "• Qidiruv faqat bot film yoki serial haqidagi ma’lumotni ko‘rsatganda sarflanadi. Bot filmni aniqlay olmasa, hech narsa sarflanmaydi.",
     "• Javoblar ochiq manbalar va sun’iy intellekt modellariga asoslanadi va xato bo‘lishi mumkin. Ularga tayanishdan oldin ma’lumotlarni tekshiring.",
+    "• Har bir javobni 👍 yoki 👎 bilan baholashingiz mumkin. Ovoz foydalanuvchi ID raqamingiz, javob va, agar havola yuborgan bo‘lsangiz, kuzatuv parametrlarisiz o‘sha havola bilan birga saqlanadi. Ovozlar faqat bot javoblarining aniqligini o‘lchash va xatolarni tuzatish uchun ishlatiladi, ovoz berish esa balansingizga ta’sir qilmaydi.",
     "• Pullik qidiruvlarning muddati tugamaydi. Pulni qaytarish yoki to‘lov muammolari bo‘yicha: /paysupport",
     "• Film ma’lumotlari va rasmlari TMDB’dan olinadi: https://www.themoviedb.org. TMDB bu botni ma’qullamagan va tasdiqlamagan (This bot uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.)",
   ].join("\n"),
@@ -267,6 +288,12 @@ Kadrda inson yuzi, o‘ziga xos joy yoki ekrandagi yozuv bo‘lsa, eng yaxshi na
   statsErrors: errors => `⚠️ Xatolar: ${errors}`,
   statsAnswers: (free, paid) => `🎁 Bepul javoblar: ${free} · 💳 Pullik javoblar: ${paid}`,
   statsPayments: (payments, stars, refunds) => `⭐ To‘lovlar: ${payments} (${stars} Stars) · Qaytarishlar: ${refunds}`,
+  statsVotes: (up, down, percent) => `🗳 Ovozlar: 👍 ${up} · 👎 ${down} · ${percent}% to‘g‘ri`,
+  statsNoVotes: "🗳 Ovozlar: hali yo‘q",
+  statsSourceVotes: (source, right, votes, percent) => `• ${source}: ${votes} tadan ${right} tasi to‘g‘ri (${percent}%)`,
+  wrongNone: "👎 Havolalarga berilgan javoblardan hali birortasi noto‘g‘ri deb belgilanmagan.",
+  wrongTitle: "👎 Havolalarga berilgan va noto‘g‘ri deb belgilangan javoblar, eng yangilari birinchi. Javobni tuzatish uchun havolani to‘g‘ri TMDB ID bilan data/confirmed-matches.json fayliga qo‘shing; u yerda tuzatilgan havolalar ko‘rsatilmaydi. Yuklangan fayllarning havolasi yo‘q, ular faqat /stats da hisoblanadi.",
+  wrongMore: count => `…va yana ${count} ta.`,
 
   mediaUnavailable: "Hozircha videolarni qayta ishlay olmayman. Iltimos, skrinshot yuboring.",
   clipFailed: "Bu videoni qayta ishlay olmadim. Ochiq Instagram Reels yoki YouTube havolasini yuboring yoki 20 MB gacha fayl yuklang. Uzun videolarning birinchi ikki daqiqasi tahlil qilinadi.",
@@ -345,6 +372,11 @@ const ru: Messages = {
   trailer: "Трейлер",
   alsoCouldBe: "Также возможно:",
 
+  voteRight: "👍 Верно",
+  voteWrong: "👎 Неверно",
+  voteThanksRight: "👍 Спасибо за отзыв!",
+  voteThanksWrong: "👎 Спасибо, что сообщили.",
+
   buy: "Выберите пакет. Поиск списывается, только когда я нахожу фильм, а платные поиски не сгорают.",
   packLabel: (credits, stars) => `${credits} ${ruSearches(credits)} · ${stars} ⭐`,
   paywall: free => `🎟 Вы израсходовали все бесплатные поиски (${free}).\n\nКупите ещё за Telegram Stars. Поиск списывается, только когда я нахожу фильм, а платные поиски не сгорают.`,
@@ -371,6 +403,7 @@ const ru: Messages = {
     `• Каждому пользователю даётся ${free} ${ruFreeSearches(free)}. Затем поиски продаются пакетами за Telegram Stars.`,
     "• Поиск списывается, только когда бот показывает карточку фильма или сериала. Если бот не смог определить фильм, ничего не списывается.",
     "• Ответы берутся из открытых источников и ИИ-моделей и могут быть ошибочными. Проверяйте информацию, прежде чем на неё полагаться.",
+    "• Каждый ответ можно оценить кнопкой 👍 или 👎. Голос сохраняется вместе с вашим ID пользователя, ответом и, если вы прислали ссылку, этой ссылкой без параметров отслеживания. Голоса используются только для оценки и исправления ответов бота и не влияют на ваш баланс.",
     "• Платные поиски не сгорают. По вопросам возврата и проблемам с оплатой: /paysupport",
     "• Данные и изображения фильмов предоставлены TMDB: https://www.themoviedb.org. TMDB не одобрял и не сертифицировал этот бот (This bot uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.)",
   ].join("\n"),
@@ -387,6 +420,12 @@ const ru: Messages = {
   statsErrors: errors => `⚠️ Ошибки: ${errors}`,
   statsAnswers: (free, paid) => `🎁 Бесплатные ответы: ${free} · 💳 Платные ответы: ${paid}`,
   statsPayments: (payments, stars, refunds) => `⭐ Оплаты: ${payments} (${stars} Stars) · Возвраты: ${refunds}`,
+  statsVotes: (up, down, percent) => `🗳 Голоса: 👍 ${up} · 👎 ${down} · верно ${percent}%`,
+  statsNoVotes: "🗳 Голоса: пока нет",
+  statsSourceVotes: (source, right, votes, percent) => `• ${source}: верно ${right} из ${votes} (${percent}%)`,
+  wrongNone: "👎 Пока ни один ответ по ссылке не отмечен как неверный.",
+  wrongTitle: "👎 Ответы по ссылкам, отмеченные как неверные, сначала новые. Чтобы исправить ответ, добавьте ссылку с правильным TMDB ID в data/confirmed-matches.json; исправленные там ссылки не показываются. У загруженных файлов ссылки нет, они учитываются только в /stats.",
+  wrongMore: count => `…и ещё ${count}.`,
 
   mediaUnavailable: "Обработка видео временно недоступна. Пока пришлите, пожалуйста, скриншот.",
   clipFailed: "Не удалось обработать это видео. Пришлите ссылку на публичный Reels из Instagram или видео с YouTube либо загрузите файл до 20 МБ. У длинных видео анализируются первые две минуты.",

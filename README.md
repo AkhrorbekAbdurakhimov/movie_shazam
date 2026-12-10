@@ -21,6 +21,8 @@ screenshot / video / link
 ```
 
 The first step that finds a title wins, and each reply says which source it came from.
+Under every movie card, users can tap 👍 or 👎 to say whether it was right; the owner sees
+the share right per source and the links to correct (see [Votes on answers](#votes-on-answers)).
 A link that was answered before is answered from the [answer cache](#answer-cache),
 without downloading the clip again. An AI answer must also fit the post: when the caption
 presents the clip as a premiere or a new film, a film released more than a year earlier
@@ -192,14 +194,15 @@ gives its search back. The balance appears under each answer.
 - Everyone can use `/balance`, `/buy`, `/terms`, `/paysupport` and `/language`. Set `SUPPORT_CONTACT`
   (for example `@your_username`) so `/paysupport` tells buyers whom to contact.
 - `ADMIN_USER_IDS` (comma-separated Telegram user ids; `/balance` shows yours) get
-  unlimited searches and two commands: `/refund RECEIPT` returns the Stars through
-  Telegram and removes that purchase's unused searches, and `/stats` shows users,
-  searches, the share found, and payments.
+  unlimited searches and three commands: `/refund RECEIPT` returns the Stars through
+  Telegram and removes that purchase's unused searches, `/stats` shows users,
+  searches, the share found, payments and [votes](#votes-on-answers), and `/wrong` lists
+  answers to links that users voted wrong.
 - Balances, payments and a search log (user id, time, source and charge; no media or
   links) live in SQLite at `DATABASE_PATH` (default `data/bot.sqlite`, git-ignored).
   Back this file up: it records what users have paid for. The same file holds the
   [answer cache](#answer-cache), which stores links with their answers but not who sent them,
-  and the [language](#languages) each user picked.
+  the [language](#languages) each user picked, and [votes on answers](#votes-on-answers).
 - To test a real payment cheaply, set `CREDIT_PACKS=1:1`, buy the pack, then
   `/refund` its receipt.
 
@@ -251,9 +254,43 @@ nothing and makes no AI or Cloud Vision requests.
 - The reply starts with "♻️ Found earlier for this link", in the user's language, and
   repeats the original source's disclaimer. It uses one search, like any other answer.
 - Owner-confirmed links in `data/confirmed-matches.json` are checked first, so adding a
-  link there also overrides a wrong cached answer. To drop one answer, delete its row
+  link there also overrides a wrong cached answer; `/wrong` lists the links users voted
+  wrong (see [Votes on answers](#votes-on-answers)). To drop one answer, delete its row
   (`link_key` is `instagram:<post id>` or the YouTube URL); `ANSWER_CACHE_DAYS=0` turns
   the cache off.
+
+## Votes on answers
+
+Every movie card, from any source, has two buttons under it: 👍 and 👎, labelled "Right" and
+"Wrong" in the user's language. A tap is acknowledged with a short pop-up, and the chosen
+button gets a ✓; tapping the other one changes the vote. Each user has one vote per card, and
+a later tap replaces it. Voting doesn't change anyone's balance: a 👎 does not give the search
+back, so nobody gains from marking a right answer wrong. In the first live test one answer in
+three was wrong and nobody could say so; votes measure accuracy on real requests, before
+searches are sold.
+
+- `/stats` (owner only) adds the votes: 👍, 👎, the share right, and the share right for each
+  source that has votes: `confirmed`, `cached`, `caption`, `web`, `subtitle` and `vision`
+  (AI recognition). A `cached` answer repeats an earlier answer to the same link, so it counts
+  apart from the source that first found it.
+- `/wrong` (owner only) lists answers to links that users voted wrong, newest vote first, at
+  most 20: the link, in the form `data/confirmed-matches.json` takes; the title the card showed;
+  its TMDB reference, such as `movie/603`; the sources; how many users voted 👎; and the date of
+  the last 👎. To correct one, watch the clip, find the right film on TMDB, and add the link to
+  `data/confirmed-matches.json` with that film's `id` and `type`. Once that is deployed, the next
+  sender of the link gets the confirmed film (the registry comes before the answer cache) and
+  `/wrong` leaves the link out. A 👎 on an owner-confirmed answer stays listed. Uploads and
+  screenshots have no link, so their votes count only in `/stats`.
+- Storage, in the same SQLite file. Telegram allows 64 bytes of data per button, so each card
+  is kept in `answer_cards` under a random token that its buttons carry: the source, the TMDB
+  reference, the title as shown, the year and, for a link, its key (`instagram:<post id>` or
+  the cleaned YouTube URL, never the link as sent). A card row has no user id and no time, and
+  its random key keeps no order of sending, so cards alone don't show who searched which link.
+  A tap is kept in `answer_votes`: the card's token, the voter's user id, 👍 or 👎, and the time.
+  A vote therefore ties the voter to the answer and its link, as `/terms` tells users. Cards are
+  kept for good, so buttons keep working on old cards and after a restart.
+- If a card can't be recorded, it is sent without buttons: votes never hold up an answer. A tap
+  on a card the database doesn't have, as after restoring an older backup, records nothing.
 
 ## New releases
 
@@ -392,7 +429,7 @@ and Deno, which yt-dlp needs to solve YouTube's JavaScript challenges.
   subtitle catalog, which matches that evidence, finds nothing. Gemini gets frames cropped
   to the film, so a caption in the black bars of a repost is not read.
 - `DATABASE_PATH` and `VISION_USAGE_PATH` point into the `state` volume at `/app/state`,
-  which keeps `bot.sqlite` (balances, Stars payments, search log, language choices) and `vision-usage.json`
+  which keeps `bot.sqlite` (balances, Stars payments, search log, language choices, votes) and `vision-usage.json`
   across restarts and redeploys. `data/confirmed-matches.json` and `data/subtitles/` come
   from the image, so edits to them arrive with the next update.
 - `YTDLP_PATH`, `FFMPEG_PATH` and `FFPROBE_PATH` point at the image's own tools.
@@ -605,6 +642,7 @@ src/
   cli.ts                terminal harness for testing identification
   check.ts              credential preflight
   payments.ts           /buy, Stars invoices, /balance, /terms, /paysupport, /refund, /stats
+  feedback.ts           👍/👎 buttons under movie cards, vote taps, /wrong
   evaluate.ts           labeled-clip recognition evaluation (npm run eval)
   evidence.ts           offline OCR/speech extraction diagnostic (npm run evidence)
   services/
@@ -617,6 +655,7 @@ src/
     ledger.ts           free searches, credits and payments (SQLite)
     answer-cache.ts     answers reused when the same link is sent again (SQLite)
     user-languages.ts   the language each user picked with /language (SQLite)
+    votes.ts            movie cards sent and users' 👍/👎 votes on them (SQLite)
     pricing.ts          credit packs, checkout rules and balance messages
     identify.ts         Ollama / Gemini vision → title + confidence
     publication.ts      when a vision result may be shown
@@ -677,6 +716,7 @@ not demonstrate improved visual recognition.
 - [x] **V4 basic** — public Instagram / YouTube link ingestion with yt-dlp
 - [x] **Web image search** — optional Cloud Vision web detection with strict TMDB resolution; not yet measured on labeled clips
 - [x] **V5 first step** — answer cache by video link (`ANSWER_CACHE_DAYS`)
+- [x] **Live accuracy** — 👍/👎 votes under every card; `/stats` shows the share right per source and `/wrong` the links to correct
 - [ ] **V5** — result caching by perceptual hash
 
 ### Notes for the next stages
