@@ -3,7 +3,8 @@
 A Telegram bot that identifies a film from a screenshot, short video, or public Instagram / YouTube link.
 
 Send it a frame from a clip you saw on Instagram, TikTok or YouTube Shorts, and it
-replies with the title, year, rating, cast, plot, trailer and where to stream it.
+replies with the title, year, rating, cast, plot, trailer and where to stream it,
+in [Uzbek, Russian or English](#languages).
 
 ## How it works
 
@@ -183,7 +184,7 @@ gives its search back. The balance appears under each answer.
   invoice whose pack or price has since changed is declined.
 - Each payment is credited exactly once, keyed by Telegram's charge id, and the buyer
   gets a receipt to quote in support requests.
-- Everyone can use `/balance`, `/buy`, `/terms` and `/paysupport`. Set `SUPPORT_CONTACT`
+- Everyone can use `/balance`, `/buy`, `/terms`, `/paysupport` and `/language`. Set `SUPPORT_CONTACT`
   (for example `@your_username`) so `/paysupport` tells buyers whom to contact.
 - `ADMIN_USER_IDS` (comma-separated Telegram user ids; `/balance` shows yours) get
   unlimited searches and two commands: `/refund RECEIPT` returns the Stars through
@@ -192,13 +193,38 @@ gives its search back. The balance appears under each answer.
 - Balances, payments and a search log (user id, time, source and charge; no media or
   links) live in SQLite at `DATABASE_PATH` (default `data/bot.sqlite`, git-ignored).
   Back this file up: it records what users have paid for. The same file holds the
-  [answer cache](#answer-cache), which stores links with their answers but not who sent them.
+  [answer cache](#answer-cache), which stores links with their answers but not who sent them,
+  and the [language](#languages) each user picked.
 - To test a real payment cheaply, set `CREDIT_PACKS=1:1`, buy the pack, then
   `/refund` its receipt.
 
 Before charging money, check the providers' terms: TMDB's API is free for
 non-commercial use, so a paid bot needs TMDB's commercial terms, and Gemini's free
 tier has low limits and different data terms from its paid tier.
+
+## Languages
+
+The bot speaks Uzbek (Latin script), Russian and English. Each user starts in their
+Telegram app's language: `uz` gives Uzbek, `ru` Russian, and anything else English.
+`/language`, and the buttons under `/start`, switch it. The choice is stored in the
+`user_languages` table of the SQLite database and applies to every reply after that,
+whatever the app's language; a user who never picks one follows the app.
+
+- Every message users see is in `src/i18n.ts`, English first. `npm run typecheck` fails
+  when Uzbek or Russian lacks a message, and `npm test` also fails when a translation
+  leaves out a number, HTML tag or command that the English message shows. Russian
+  nouns change form with the number (1 поиск, 2 поиска, 5 поисков); Uzbek ones do not.
+- Movie cards take the title and plot from TMDB's Russian or Uzbek translation where
+  one exists, field by field, and English otherwise. TMDB has few Uzbek translations,
+  so Uzbek cards often show the English title and plot. The original title keeps its
+  own line, and a Russian-language film keeps its Russian title for Russian readers.
+  Details are requested in English with TMDB's translations appended, because TMDB does
+  not document what it returns in place of a missing translation.
+- Genre names come from a table in `src/i18n.ts` and country names from Node's built-in
+  Unicode data. Cast and crew names stay as TMDB lists them.
+- Telegram picks the command menu by the app's language, so it can differ from a
+  language chosen with `/language`.
+- Logs, `npm run identify` and the other scripts stay in English.
 
 ## Answer cache
 
@@ -214,8 +240,8 @@ nothing and makes no AI or Cloud Vision requests.
   evidence the reply quoted. Misses, unverified local guesses and errors are never
   cached. Neither is a recognition answer for a link sent with the user's own clue
   text, because that text may have steered the models.
-- The reply starts with "♻️ Found earlier for this link" and repeats the original
-  source's disclaimer. It uses one search, like any other answer.
+- The reply starts with "♻️ Found earlier for this link", in the user's language, and
+  repeats the original source's disclaimer. It uses one search, like any other answer.
 - Owner-confirmed links in `data/confirmed-matches.json` are checked first, so adding a
   link there also overrides a wrong cached answer. To drop one answer, delete its row
   (`link_key` is `instagram:<post id>` or the YouTube URL); `ANSWER_CACHE_DAYS=0` turns
@@ -329,7 +355,7 @@ and Deno, which yt-dlp needs to solve YouTube's JavaScript challenges.
   subtitle catalog, which matches that evidence, finds nothing. Gemini gets frames cropped
   to the film, so a caption in the black bars of a repost is not read.
 - `DATABASE_PATH` and `VISION_USAGE_PATH` point into the `state` volume at `/app/state`,
-  which keeps `bot.sqlite` (balances, Stars payments, search log) and `vision-usage.json`
+  which keeps `bot.sqlite` (balances, Stars payments, search log, language choices) and `vision-usage.json`
   across restarts and redeploys. `data/confirmed-matches.json` and `data/subtitles/` come
   from the image, so edits to them arrive with the next update.
 - `YTDLP_PATH`, `FFMPEG_PATH` and `FFPROBE_PATH` point at the image's own tools.
@@ -501,6 +527,7 @@ src/
   bot.ts                Telegram handlers and the recognition pipeline
   config.ts             env loading, validated at boot
   format.ts             Telegram HTML reply building
+  i18n.ts               every message users see, in Uzbek, Russian and English
   ratelimit.ts          per-user throttle
   cli.ts                terminal harness for testing identification
   check.ts              credential preflight
@@ -516,6 +543,7 @@ src/
     vision-budget.ts    monthly Cloud Vision unit limit
     ledger.ts           free searches, credits and payments (SQLite)
     answer-cache.ts     answers reused when the same link is sent again (SQLite)
+    user-languages.ts   the language each user picked with /language (SQLite)
     pricing.ts          credit packs, checkout rules and balance messages
     identify.ts         Ollama / Gemini vision → title + confidence
     publication.ts      when a vision result may be shown

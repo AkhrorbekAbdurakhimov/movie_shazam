@@ -20,15 +20,88 @@ test("TV lookup resolves caption titles and formats series links", async () => {
     assert.deepEqual(await captionMatch("Video by cinemaahq\n🎬 CUPERTINO (2026)\n\nA legal drama."), ref);
     assert.equal(await captionMatch("Maybe Cupertino, not sure"), null);
     assert.equal(await captionMatch("A generic scene (2026)"), null);
-    const show = await getMedia(ref!);
-    const text = formatMovie(show, 0.9);
+    const show = await getMedia(ref!, "en");
+    const text = formatMovie(show, 0.9, "en");
     assert.match(text, /Cupertino/);
     assert.match(text, /TV series/);
     assert.match(text, /themoviedb.org\/tv\/303630/);
-    const fallbackText = formatMovie(show, 1, true);
+    const fallbackText = formatMovie(show, 1, "en", true);
     assert.match(fallbackText, /Unverified local suggestion/);
     assert.match(fallbackText, /Gemini is unavailable/);
     assert.equal(await findMedia("Cupertino", 2025), null);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalToken === undefined) delete process.env.TMDB_ACCESS_TOKEN;
+    else process.env.TMDB_ACCESS_TOKEN = originalToken;
+  }
+});
+
+test("Russian and Uzbek details come from TMDB's translations, with English for any field nobody translated", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalToken = process.env.TMDB_ACCESS_TOKEN;
+  process.env.TMDB_ACCESS_TOKEN = "test-token";
+  const requests: URL[] = [];
+  let translations: unknown[] = [];
+  const empty = { production_countries: [], credits: { cast: [], crew: [] }, videos: { results: [] }, "watch/providers": { results: {} } };
+  globalThis.fetch = async input => {
+    const url = new URL(String(input));
+    requests.push(url);
+    const withTranslations = url.searchParams.get("append_to_response")?.split(",").includes("translations");
+    if (url.pathname === "/3/movie/603") return Response.json({ ...empty, id: 603, title: "The Matrix", original_title: "The Matrix",
+      original_language: "en", overview: "A hacker learns the truth.", release_date: "1999-03-30", runtime: 136,
+      genres: [{ id: 878, name: "Science Fiction" }, { id: 28, name: "Action" }], production_countries: [{ iso_3166_1: "US", name: "United States of America" }],
+      ...(withTranslations ? { translations: { translations } } : {}) });
+    if (url.pathname === "/3/tv/1396") return Response.json({ id: 1396, name: "Breaking Bad", original_name: "Breaking Bad", original_language: "en",
+      overview: "A teacher turns to crime.", first_air_date: "2008-01-20", genres: [{ id: 18, name: "Drama" }],
+      translations: { translations: [{ iso_639_1: "ru", iso_3166_1: "RU", data: { name: "Во все тяжкие", overview: "Учитель химии становится преступником." } }] } });
+    if (url.pathname === "/3/movie/1000") return Response.json({ ...empty, id: 1000, title: "Brother", original_title: "Брат", original_language: "ru",
+      overview: "Danila goes to St Petersburg.", genres: [], translations: { translations: [{ iso_639_1: "ru", iso_3166_1: "RU", data: { title: "", overview: "" } }] } });
+    throw new Error(`Unexpected request to ${url.pathname}`);
+  };
+  const matrix = { id: 603, type: "movie" } as const;
+  try {
+    const english = await getMedia(matrix, "en");
+    assert.deepEqual([requests.at(-1)!.searchParams.get("language"), requests.at(-1)!.searchParams.get("append_to_response")],
+      ["en-US", "credits,videos,watch/providers"], "English needs no translations");
+    assert.deepEqual([english.title, english.overview], ["The Matrix", "A hacker learns the truth."]);
+    assert.equal("translations" in english, false);
+
+    translations = [
+      { iso_639_1: "uk", iso_3166_1: "UA", data: { title: "Матриця", overview: "Хакер дізнається правду." } },
+      { iso_639_1: "ru", iso_3166_1: "RU", data: { title: "Матрица", overview: "" } },
+    ];
+    const russian = await getMedia(matrix, "ru");
+    assert.deepEqual([requests.at(-1)!.searchParams.get("language"), requests.at(-1)!.searchParams.get("append_to_response")],
+      ["en-US", "credits,videos,watch/providers,translations"], "one request: English details and the translations");
+    assert.deepEqual([russian.title, russian.original_title, russian.overview], ["Матрица", "The Matrix", "A hacker learns the truth."],
+      "the empty Russian overview falls back to English");
+    const card = formatMovie(russian, 1, "ru");
+    assert.match(card, /^🎬 <b>Матрица<\/b> \(1999\)\n<i>The Matrix<\/i>\n/, "the original title keeps its own line");
+    assert.match(card, /\n🎭 фантастика, боевик\n/);
+    assert.match(card, /\n⏱️ 2 ч 16 мин · Соедин[её]нные Штаты/);
+    assert.match(card, /\n📝 A hacker learns the truth\.\n/);
+    assert.match(card, /<a href="https:\/\/www\.themoviedb\.org\/movie\/603">TMDB<\/a>$/);
+
+    // TMDB has few Uzbek translations: whatever exists is used, and the rest stays English.
+    translations.push({ iso_639_1: "uz", iso_3166_1: "UZ", data: { title: "", overview: "Xaker haqiqatni bilib oladi." } });
+    const uzbek = await getMedia(matrix, "uz");
+    assert.deepEqual([uzbek.title, uzbek.overview], ["The Matrix", "Xaker haqiqatni bilib oladi."]);
+    translations = [];
+    const untranslated = await getMedia(matrix, "uz");
+    assert.deepEqual([untranslated.title, untranslated.overview], ["The Matrix", "A hacker learns the truth."]);
+    const uzbekCard = formatMovie(untranslated, 0.5, "uz");
+    assert.match(uzbekCard, /^🤔 <i>Taxminimcha, bu — lekin aniq emas:<\/i>\n\n🎬 <b>The Matrix<\/b> \(1999\)\n\n/, "no original-title line when it is the same");
+    assert.match(uzbekCard, /\n🎭 ilmiy fantastika, jangari\n⏱️ 2 soat 16 daqiqa · Amerika Qo.shma Shtatlari\n/);
+
+    const series = await getMedia({ id: 1396, type: "tv" }, "ru");
+    assert.deepEqual([series.title, series.original_title, series.overview], ["Во все тяжкие", "Breaking Bad", "Учитель химии становится преступником."],
+      "series translations carry a name, not a title");
+    assert.match(formatMovie(series, 1, "ru"), /^📺 <b>Во все тяжкие<\/b> \(2008\) · сериал\n<i>Breaking Bad<\/i>\n\n🎭 драма\n/);
+
+    // A Russian film needs no Russian translation: its original title is the Russian one.
+    const brother = await getMedia({ id: 1000, type: "movie" }, "ru");
+    assert.deepEqual([brother.title, brother.overview], ["Брат", "Danila goes to St Petersburg."]);
+    assert.equal((await getMedia({ id: 1000, type: "movie" }, "en")).title, "Brother");
   } finally {
     globalThis.fetch = originalFetch;
     if (originalToken === undefined) delete process.env.TMDB_ACCESS_TOKEN;

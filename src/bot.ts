@@ -1,6 +1,7 @@
-import { Bot, InputFile, type Context } from "grammy";
+import { Bot, InlineKeyboard, InputFile, type Context } from "grammy";
 import { config } from "./config.js";
-import { formatAlternatives, formatCachedAnswer, formatCaptionAttribution, formatMovie, formatSubtitleAttribution, formatWebAttribution } from "./format.js";
+import { formatAlternatives, formatCachedAnswer, formatCaptionAttribution, formatMovie, formatOriginalPost, formatSubtitleAttribution, formatWebAttribution } from "./format.js";
+import { isLanguage, LANGUAGE_NAMES, LANGUAGE_PROMPT, LANGUAGES, messages, type Language } from "./i18n.js";
 import { checkRateLimit } from "./ratelimit.js";
 import { IdentificationError, identifyFromFrames, type FrameImage } from "./services/identify.js";
 import { findMedia, getMedia, posterUrl } from "./services/tmdb.js";
@@ -13,28 +14,49 @@ import { findSubtitleMatch } from "./services/subtitle-match.js";
 import { webSearch } from "./services/web-match.js";
 import { deliverAnswer, Ledger, openDatabase, type AnswerSource } from "./services/ledger.js";
 import { AnswerCache, type CachedAnswer } from "./services/answer-cache.js";
-import { paywallText } from "./services/pricing.js";
+import { UserLanguages } from "./services/user-languages.js";
 import { packKeyboard, registerPayments } from "./payments.js";
 
 export const bot = new Bot(config.telegramToken);
 const database = openDatabase(config.databasePath);
 export const ledger = new Ledger(database, config.freeSearches, config.adminUserIds);
 export const answerCache = new AnswerCache(database, config.answerCacheDays);
+export const languages = new UserLanguages(database);
 
-const WELCOME = `🎬 <b>Movie Shazam</b>
+/** The language picked with /language, or else the user's Telegram app language. */
+const languageOf = (ctx: Context): Language => languages.forUser(ctx.from);
 
-Send me a screenshot, a short video, or a public Instagram Reel / YouTube link and I'll try to identify the movie or TV series.
+function languageKeyboard(): InlineKeyboard {
+  const keyboard = new InlineKeyboard();
+  for (const language of LANGUAGES) keyboard.text(LANGUAGE_NAMES[language], `lang:${language}`);
+  return keyboard;
+}
 
-Works best when the frame shows a face, a distinctive set, or on-screen text. If I'm not sure, I'll say so rather than guess.
+/** The help text, with buttons to switch language: a new user's first message offers them. */
+const welcome = (language: Language) => ({
+  text: messages[language].welcome(ledger.freeSearches),
+  options: { parse_mode: "HTML", reply_markup: languageKeyboard() } as const,
+});
+const help = (ctx: Context) => {
+  const { text, options } = welcome(languageOf(ctx));
+  return ctx.reply(text, options);
+};
 
-🎁 You get ${ledger.freeSearches} free searches, and a search is used only when I find the movie. /balance shows what's left, /buy adds more with Telegram Stars, and /terms explains the rules.
-
-<i>Longer videos: I analyze the first two minutes automatically. Uploaded files: up to 20 MB. Private or restricted links may need to be uploaded instead.</i>`;
-
-bot.command("start", (ctx) => ctx.reply(WELCOME, { parse_mode: "HTML" }));
-bot.command("help", (ctx) => ctx.reply(WELCOME, { parse_mode: "HTML" }));
-// Before the media handler, which would otherwise treat these commands as search requests.
-registerPayments(bot, ledger);
+// Commands come before the media handler, which would otherwise treat them as search requests.
+bot.command("start", help);
+bot.command("help", help);
+bot.command("language", (ctx) => ctx.reply(LANGUAGE_PROMPT, { reply_markup: languageKeyboard() }));
+bot.callbackQuery(/^lang:(\w+)$/, async (ctx) => {
+  const language = ctx.match[1];
+  if (!isLanguage(language)) return void await ctx.answerCallbackQuery();
+  languages.choose(ctx.from.id, language);
+  await ctx.answerCallbackQuery(messages[language].languageChosen);
+  // The message becomes the help text in the new language. Telegram refuses an edit that changes
+  // nothing, as when the user taps the language already shown.
+  const { text, options } = welcome(language);
+  await ctx.editMessageText(text, options).catch(() => {});
+});
+registerPayments(bot, ledger, languageOf);
 
 const HTML = { parse_mode: "HTML", link_preview_options: { is_disabled: true } } as const;
 const activeUsers = new Set<number>();
@@ -44,6 +66,8 @@ async function processMedia(ctx: Context): Promise<void> {
   if (!message || !ctx.from || !ctx.chat) return;
   const userId = ctx.from.id;
   const chatId = ctx.chat.id;
+  const language = languageOf(ctx);
+  const t = messages[language];
   const video = message.video ?? message.animation ?? message.video_note;
   const document = message.document;
   const isVideoDocument = document?.mime_type?.startsWith("video/");
@@ -55,57 +79,57 @@ async function processMedia(ctx: Context): Promise<void> {
   const link = message.text ? videoLink(message.text) : null;
   const upload = video ?? (isVideoDocument ? document : undefined) ?? image?.file;
   if (!upload && !link) {
-    await ctx.reply("📸 Send a screenshot, a video, or a public Instagram Reel / YouTube link. Longer videos use their first two minutes.");
+    await ctx.reply(t.sendMedia);
     return;
   }
   if (image && (image.file.file_size ?? 0) > MAX_IMAGE_BYTES) {
-    await ctx.reply("Please send an image smaller than 10 MB, or send it as a photo.");
+    await ctx.reply(t.imageTooLarge);
     return;
   }
   if ((upload?.file_size ?? 0) > MAX_VIDEO_BYTES) {
-    await ctx.reply("Please upload a file smaller than 20 MB, or send a public Instagram / YouTube link. Longer videos are analyzed using their first two minutes.");
+    await ctx.reply(t.videoTooLarge);
     return;
   }
   // Checked before any download: users without searches left are offered the packs instead.
   if (!ledger.canSearch(userId)) {
-    await ctx.reply(paywallText(ledger.freeSearches), { reply_markup: packKeyboard(config.creditPacks) });
+    await ctx.reply(t.paywall(ledger.freeSearches), { reply_markup: packKeyboard(config.creditPacks, language) });
     return;
   }
   if (activeUsers.has(userId) || activeUsers.size >= 2) {
-    await ctx.reply("⏳ I'm processing other requests. Please try again in a moment.");
+    await ctx.reply(t.busy);
     return;
   }
 
   const limit = checkRateLimit(userId);
   if (!limit.allowed) {
-    await ctx.reply(`⏳ Slow down a moment — try again in ${limit.retryAfter}s.`);
+    await ctx.reply(t.slowDown(limit.retryAfter));
     return;
   }
 
   activeUsers.add(userId);
   let status: { message_id: number } | undefined;
   try {
-    status = await ctx.reply(image ? "🔍 Looking at that frame…" : "🎞️ Downloading the clip and checking several frames…");
+    status = await ctx.reply(image ? t.lookingAtFrame : t.downloadingClip);
     const statusId = status.message_id;
     // Only a delivered answer uses a search; if delivery fails, the search is given back.
     // A delivered answer is then shared with later senders of the same link.
     const answer = async (source: AnswerSource, send: (footer: string) => Promise<unknown>, shared?: CachedAnswer) => {
-      await deliverAnswer(ledger, userId, source, send);
+      await deliverAnswer(ledger, userId, source, send, language);
       if (link && shared) answerCache.put(link, shared);
     };
     const confirmed = link ? await confirmedMatch(link) : null;
     if (confirmed) {
-      const movie = await getMedia(confirmed);
+      const movie = await getMedia(confirmed, language);
       await answer("confirmed", footer => ctx.api.editMessageText(chatId, statusId,
-        "✅ Previously confirmed for this clip.\n\n" + formatMovie(movie, 1) + footer, HTML));
+        `${t.confirmedForClip}\n\n` + formatMovie(movie, 1, language) + footer, HTML));
       return;
     }
     // Any other link answered before is answered again from TMDB alone: no download, AI
     // request or Vision unit. Like every answer, it uses a search.
     const cached = link ? answerCache.get(link) : null;
     if (link && cached) {
-      const movie = await getMedia(cached.reference);
-      await answer("cached", footer => ctx.api.editMessageText(chatId, statusId, formatCachedAnswer(cached, movie, link) + footer, HTML));
+      const movie = await getMedia(cached.reference, language);
+      await answer("cached", footer => ctx.api.editMessageText(chatId, statusId, formatCachedAnswer(cached, movie, link, language) + footer, HTML));
       return;
     }
     let frames: FrameImage[];
@@ -134,27 +158,27 @@ async function processMedia(ctx: Context): Promise<void> {
         trimmed = prepared.excerpt.trimmed;
       }
     }
-    if (trimmed) await ctx.reply("✂️ This video is longer than two minutes. I’m analyzing the first two minutes automatically.");
+    if (trimmed) await ctx.reply(t.videoTrimmed);
     const captionReference = await captionMatch(platformCaption);
     if (captionReference) {
-      const movie = await getMedia(captionReference);
+      const movie = await getMedia(captionReference, language);
       await answer("caption", footer => ctx.api.editMessageText(chatId, statusId,
-        formatCaptionAttribution(captionReference) + "\n\n" + formatMovie(movie, 1) +
-        (link ? `\n\n<a href="${link}">Original post</a>` : "") + footer, HTML), { source: "caption", reference: captionReference });
+        formatCaptionAttribution(captionReference, language) + "\n\n" + formatMovie(movie, 1, language) +
+        (link ? `\n\n${formatOriginalPost(link, language)}` : "") + footer, HTML), { source: "caption", reference: captionReference });
       return;
     }
     // Pages showing the same image often name the film. Optional: needs VISION_API_KEY.
     const webMatch = (await webSearch(sceneFrames)).match;
     if (webMatch) {
-      const movie = await getMedia(webMatch.reference);
+      const movie = await getMedia(webMatch.reference, language);
       await answer("web", footer => ctx.api.editMessageText(chatId, statusId,
-        formatWebAttribution(webMatch) + "\n\n" + formatMovie(movie, 1) + footer, HTML), { source: "web", ...webMatch });
+        formatWebAttribution(webMatch, language) + "\n\n" + formatMovie(movie, 1, language) + footer, HTML), { source: "web", ...webMatch });
       return;
     }
     // Reposted captions often contain unrelated adverts. Only explicit catalog titles
     // use platform text above; visual recognition gets the user's own clues.
     const userClue = message.caption ?? message.text?.replace(/https?:\/\/\S+/gi, "").trim();
-    await ctx.api.editMessageText(chatId, statusId, "🔎 Reading on-screen text and checking dialogue locally…");
+    await ctx.api.editMessageText(chatId, statusId, t.readingLocally);
     const evidence = await extractLocalEvidence(frames, audio);
     let subtitleReference;
     try { subtitleReference = await findSubtitleMatch(evidence); }
@@ -163,9 +187,9 @@ async function processMedia(ctx: Context): Promise<void> {
       const subtitleMatch = subtitleReference;
       const catalog = await findMedia(subtitleMatch.title, subtitleMatch.year);
       if (catalog?.id === subtitleMatch.reference.id && catalog.type === subtitleMatch.reference.type) {
-        const movie = await getMedia(catalog);
+        const movie = await getMedia(catalog, language);
         await answer("subtitle", footer => ctx.api.editMessageText(chatId, statusId,
-          formatSubtitleAttribution(subtitleMatch) + "\n\n" + formatMovie(movie, 1) + footer, HTML),
+          formatSubtitleAttribution(subtitleMatch, language) + "\n\n" + formatMovie(movie, 1, language) + footer, HTML),
           { source: "subtitle", reference: subtitleMatch.reference, matchedQuotes: subtitleMatch.matchedQuotes });
         return;
       }
@@ -178,9 +202,9 @@ async function processMedia(ctx: Context): Promise<void> {
       await ctx.api.editMessageText(
         chatId,
         statusId,
-        (result.tentative ? "I checked locally, but couldn't verify a movie title from the available evidence." : "🤷 I couldn't identify this clip reliably.") +
-          (uploaderCode ? `\n\nThe post gives uploader code ${uploaderCode}, which belongs to that account's own catalog.` : "") +
-          "\n\nA movie title clue, another scene, or a line of dialogue may help. No search was used.",
+        (result.tentative ? t.missUnverifiedLocal : t.missUnidentified) +
+          (uploaderCode ? `\n\n${t.uploaderCode(uploaderCode)}` : "") +
+          `\n\n${t.missHint} ${t.noSearchUsed}`,
       );
       return;
     }
@@ -193,15 +217,14 @@ async function processMedia(ctx: Context): Promise<void> {
       await ctx.api.editMessageText(
         chatId,
         statusId,
-        (result.tentative ? "Gemini is unavailable. Ollama tried locally, but its suggestion couldn't be verified in TMDB. " : "🤷 I couldn't verify the suggested movie in TMDB. ") +
-          "Please send another scene or a line of dialogue. No search was used.",
+        `${result.tentative ? t.tmdbUnverifiedLocal : t.tmdbNotFound} ${t.tmdbHint} ${t.noSearchUsed}`,
       );
       return;
     }
 
-    const movie = await getMedia(tmdbId);
+    const movie = await getMedia(tmdbId, language);
     const alternatives = rest.filter((c) => c.confidence > 0.2).map((c) => c.title);
-    const text = formatMovie(movie, best!.confidence, result.tentative) + formatAlternatives(alternatives);
+    const text = formatMovie(movie, best!.confidence, language, result.tentative) + formatAlternatives(alternatives, language);
     // The user's own clue can steer the models, so only an answer from the clip alone is shared.
     const shared: CachedAnswer | undefined = userClue ? undefined : { source: "vision", reference: tmdbId, alternatives };
 
@@ -228,7 +251,7 @@ async function processMedia(ctx: Context): Promise<void> {
       .editMessageText(
         chatId,
         status.message_id,
-        error instanceof MediaError || error instanceof IdentificationError ? error.message : "😞 Something went wrong on my end. Try again in a moment.",
+        error instanceof MediaError || error instanceof IdentificationError ? error.text(language) : t.somethingWrong,
       )
       .catch(() => {});
   } finally { activeUsers.delete(userId); }

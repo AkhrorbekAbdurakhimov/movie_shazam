@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { config } from "../config.js";
+import { localized, LocalizedError } from "../i18n.js";
 const CandidateSchema = z.object({
   title: z.string().describe("Movie or TV series title in English, as TMDB would list it"),
   year: z
@@ -63,7 +64,8 @@ Rules:
 - If you cannot connect specific visible details to a known film, return identified=false.
 - If several films are plausible, list them in order rather than picking one at random.`;
 
-export class IdentificationError extends Error {}
+/** A recognition failure the user is told about, in their language. */
+export class IdentificationError extends LocalizedError {}
 class GeminiHttpError extends Error {
   constructor(readonly status: number) { super(`Gemini HTTP ${status}`); }
 }
@@ -95,9 +97,9 @@ function prompt(frames: FrameImage[], hint?: string): string {
 async function identifyOllama(frames: FrameImage[], hint?: string, signal?: AbortSignal): Promise<Identification> {
   const base = new URL(config.ollamaUrl);
   if (!["localhost", "127.0.0.1", "[::1]"].includes(base.hostname) || !["http:", "https:"].includes(base.protocol)) {
-    throw new IdentificationError("OLLAMA_URL must point to your local computer.");
+    throw new IdentificationError(localized(t => t.ollamaNotLocal));
   }
-  if (config.ollamaModel.includes(":cloud")) throw new IdentificationError("Use a downloaded local Ollama model, not a cloud model.");
+  if (config.ollamaModel.includes(":cloud")) throw new IdentificationError(localized(t => t.ollamaCloudModel));
   const response = await fetch(new URL("/api/chat", base), {
     method: "POST", headers: { "Content-Type": "application/json" },
     signal: AbortSignal.any([AbortSignal.timeout(180_000), ...(signal ? [signal] : [])]),
@@ -114,7 +116,7 @@ async function identifyOllama(frames: FrameImage[], hint?: string, signal?: Abor
 
 async function identifyGemini(frames: FrameImage[], hint: string | undefined, model: string): Promise<Identification> {
   const key = config.geminiApiKey;
-  if (!key) throw new IdentificationError("Set GEMINI_API_KEY in .env to enable Gemini.");
+  if (!key) throw new IdentificationError(localized(t => t.geminiKeyMissing));
   const request = () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST", signal: AbortSignal.timeout(90_000),
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -171,7 +173,7 @@ export async function identifyFromFrames(frames: FrameImage[], hint?: string): P
     let remote: Identification;
     try { remote = await identifyGeminiWithFallback(frames, hint); }
     catch (error) {
-      if (error instanceof GeminiHttpError && error.status === 429) throw new IdentificationError("Gemini quota reached. Local evidence and source matching remain available in hybrid mode.");
+      if (error instanceof GeminiHttpError && error.status === 429) throw new IdentificationError(localized(t => t.geminiQuota));
       throw error;
     }
     // Without a local model to agree, a deployment can hold Gemini to hybrid mode's 0.90 bar.
@@ -190,7 +192,7 @@ export async function identifyFromFrames(frames: FrameImage[], hint?: string): P
   });
   if (!config.geminiApiKey) {
     if (await localRequest) return unidentified("Gemini verification is not configured. Use local-only mode explicitly, or configure Gemini.");
-    throw new IdentificationError("Local identification is unavailable. Start Ollama and pull the configured model, or configure Gemini.");
+    throw new IdentificationError(localized(t => t.localUnavailable));
   }
   try {
     // Do not feed the local title to Gemini: avoid anchoring its independent answer.
@@ -218,6 +220,6 @@ export async function identifyFromFrames(frames: FrameImage[], hint?: string): P
       }
     } else stopLocal.abort();
     if (error instanceof IdentificationError) throw error;
-    throw new IdentificationError("The recognition service is temporarily unavailable. Please try again shortly.");
+    throw new IdentificationError(localized(t => t.recognitionUnavailable));
   }
 }

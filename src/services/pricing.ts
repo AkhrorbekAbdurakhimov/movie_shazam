@@ -1,3 +1,4 @@
+import { messages, type Language } from "../i18n.js";
 import type { Charge } from "./ledger.js";
 
 /** A pack of searches sold for Telegram Stars (currency "XTR"). */
@@ -29,40 +30,18 @@ export function purchasedCredits(payload: string): number | undefined {
   return credits > 0 ? credits : undefined;
 }
 
-/** Why a checkout must be declined, or undefined when it matches a pack still on sale. */
-export function checkoutProblem(query: { currency: string; total_amount: number; invoice_payload: string }, packs: CreditPack[]): string | undefined {
+/** Why a checkout must be declined, in the buyer's language, or undefined when it matches a pack still on sale. */
+export function checkoutProblem(query: { currency: string; total_amount: number; invoice_payload: string }, packs: CreditPack[], language: Language): string | undefined {
   const match = query.invoice_payload.match(/^credits:(\d+):(\d+)$/);
   const pack = match && packs.find(pack => pack.credits === Number(match[1]) && pack.stars === Number(match[2]));
-  return query.currency === "XTR" && pack && pack.stars === query.total_amount ? undefined : "This offer has changed. Please tap /buy again.";
-}
-
-export function packLabel(pack: CreditPack): string {
-  return `${pack.credits} searches · ${pack.stars} ⭐`;
-}
-
-export const BUY_TEXT = "Choose a pack. A search is used only when I find the movie, and paid searches never expire.";
-
-export function paywallText(freeSearches: number): string {
-  return `🎟 You've used your ${freeSearches} free searches.\n\nBuy more with Telegram Stars. A search is used only when I find the movie, and paid searches never expire.`;
+  return query.currency === "XTR" && pack && pack.stars === query.total_amount ? undefined : messages[language].offerChanged;
 }
 
 /** The balance line added under an answer, after the search was charged. */
-export function balanceFooter(charge: Pick<Charge, "kind" | "freeLeft" | "credits">): string {
+export function balanceFooter(charge: Pick<Charge, "kind" | "freeLeft" | "credits">, language: Language): string {
+  const t = messages[language];
   if (charge.kind === "unlimited") return "";
-  if (charge.kind === "credit") return `\n\n💳 Searches left: ${charge.credits}`;
-  if (charge.freeLeft > 0) return `\n\n🎁 Free searches left: ${charge.freeLeft}`;
-  return charge.credits > 0
-    ? `\n\n🎁 Free searches used up · 💳 ${charge.credits} paid searches left`
-    : "\n\n🎁 That was your last free search. Tap /buy for more.";
-}
-
-export function termsText(freeSearches: number): string {
-  return [
-    "📄 Terms",
-    "",
-    `• Everyone gets ${freeSearches} free searches. After that, searches are sold in packs for Telegram Stars.`,
-    "• A search is used only when the bot shows a movie or series card. If it can't identify a clip, nothing is used.",
-    "• Answers come from public sources and AI models and can be wrong. Check the details before relying on them.",
-    "• Paid searches never expire. For refunds or payment problems, use /paysupport.",
-  ].join("\n");
+  if (charge.kind === "credit") return `\n\n${t.footerCredits(charge.credits)}`;
+  if (charge.freeLeft > 0) return `\n\n${t.footerFree(charge.freeLeft)}`;
+  return `\n\n${charge.credits > 0 ? t.footerFreeUsedUp(charge.credits) : t.footerLastFree}`;
 }

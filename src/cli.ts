@@ -85,7 +85,7 @@ async function main(): Promise<void> {
   }
 
   console.log("\n" + "─".repeat(60) + "\n");
-  console.log(stripHtml(formatMovie(await getMovie(tmdbId), best.confidence)));
+  console.log(stripHtml(formatMovie(await getMovie(tmdbId, "en"), best.confidence, "en")));
 }
 
 main().catch((error) => {

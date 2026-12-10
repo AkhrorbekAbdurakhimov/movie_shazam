@@ -1,5 +1,6 @@
 import { answerCache, bot, ledger } from "./bot.js";
 import { config } from "./config.js";
+import { commandMenu, LANGUAGES } from "./i18n.js";
 import { resolveMediaTool } from "./services/media-tools.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -10,13 +11,11 @@ import { visionUsage } from "./services/vision-budget.js";
 async function main(): Promise<void> {
   const me = await bot.api.getMe();
   console.log(`Movie Shazam running as @${me.username}`);
-  await bot.api.setMyCommands([
-    { command: "start", description: "How to use the bot" },
-    { command: "balance", description: "Searches you have left" },
-    { command: "buy", description: "Buy searches with Telegram Stars" },
-    { command: "terms", description: "Terms of use" },
-    { command: "paysupport", description: "Help with a payment" },
-  ]).catch(() => console.warn("Could not update the bot's command menu."));
+  // English is the default menu; Telegram shows the Uzbek or Russian one to users whose app uses that language.
+  for (const language of LANGUAGES) {
+    await bot.api.setMyCommands(commandMenu(language), language === "en" ? {} : { language_code: language })
+      .catch(() => console.warn(`Could not update the bot's command menu (${language}).`));
+  }
   console.log(`Searches: ${ledger.freeSearches} free per user; packs ${config.creditPacks.map(pack => `${pack.credits} for ${pack.stars} Stars`).join(", ")}`);
   console.log(answerCache.days ? `Answer cache: answers are reused for ${answerCache.days} days when the same link is sent again`
     : "Answer cache: disabled (ANSWER_CACHE_DAYS=0)");

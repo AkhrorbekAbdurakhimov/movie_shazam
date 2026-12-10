@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Language } from "../i18n.js";
 import { balanceFooter } from "./pricing.js";
 
 /** Where a delivered answer came from; misses and errors are never charged. */
@@ -144,7 +145,7 @@ export class Ledger {
   }
 }
 
-/** Open the SQLite file shared by the ledger and the answer cache, creating its folder if needed. */
+/** Open the SQLite file shared by the ledger, the answer cache and language choices, creating its folder if needed. */
 export function openDatabase(file: string): DatabaseSync {
   if (file !== ":memory:") mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
   return new DatabaseSync(file);
@@ -155,9 +156,9 @@ export function openLedger(file: string, freeSearches: number, admins: ReadonlyS
 }
 
 /** Charge for an answer, deliver it with the new balance, and give the search back if delivery fails. */
-export async function deliverAnswer(ledger: Ledger, userId: number, source: AnswerSource, send: (footer: string) => Promise<unknown>): Promise<void> {
+export async function deliverAnswer(ledger: Ledger, userId: number, source: AnswerSource, send: (footer: string) => Promise<unknown>, language: Language): Promise<void> {
   const charge = ledger.charge(userId, source);
-  try { await send(balanceFooter(charge)); }
+  try { await send(balanceFooter(charge, language)); }
   catch (error) {
     ledger.undo(charge);
     throw error;

@@ -24,10 +24,10 @@ test("free searches come first, then paid credits, then the paywall", () => {
 
 test("a failed delivery gives the search back", async () => {
   const book = ledger();
-  await assert.rejects(deliverAnswer(book, USER, "vision", async () => { throw new Error("Telegram unavailable"); }), /Telegram unavailable/);
+  await assert.rejects(deliverAnswer(book, USER, "vision", async () => { throw new Error("Telegram unavailable"); }, "en"), /Telegram unavailable/);
   assert.equal(book.allowance(USER).freeLeft, 2, "the free search was returned");
   let footer = "";
-  await deliverAnswer(book, USER, "vision", async text => { footer = text; });
+  await deliverAnswer(book, USER, "vision", async text => { footer = text; }, "en");
   assert.equal(footer, "\n\n🎁 Free searches left: 1");
   assert.equal(book.stats().answered, 1, "the undone search is not counted as answered");
 });
@@ -67,7 +67,7 @@ test("a refund removes only unused credits and happens once", () => {
 test("the owner has unlimited searches and is never charged", async () => {
   const book = ledger();
   let footer = "unset";
-  for (let i = 0; i < 5; i++) await deliverAnswer(book, OWNER, "vision", async text => { footer = text; });
+  for (let i = 0; i < 5; i++) await deliverAnswer(book, OWNER, "vision", async text => { footer = text; }, "en");
   assert.equal(footer, "", "no balance line for the owner");
   assert.deepEqual(book.allowance(OWNER), { freeLeft: 2, credits: 0, unlimited: true });
 });

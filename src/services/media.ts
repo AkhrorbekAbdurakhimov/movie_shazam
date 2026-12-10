@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { localized, LocalizedError } from "../i18n.js";
 import type { FrameImage } from "./identify.js";
 import { ffmpegLocationArgs, resolveMediaTool, type MediaTool } from "./media-tools.js";
 import { cropFilter, detectSceneBox, parsePgm, type SceneBox } from "./scene-crop.js";
@@ -10,7 +11,8 @@ import { cropFilter, detectSceneBox, parsePgm, type SceneBox } from "./scene-cro
 const exec = promisify(execFile);
 export const MAX_VIDEO_SECONDS = 120;
 export const MAX_VIDEO_BYTES = 20 * 1024 * 1024;
-export class MediaError extends Error {}
+/** A problem with the user's media, told to them in their language. */
+export class MediaError extends LocalizedError {}
 export interface VideoExcerpt { sourceDurationSeconds?: number; startSeconds: number; endSeconds: number; trimmed: boolean }
 
 /**
@@ -87,9 +89,9 @@ async function run(tool: MediaTool, args: string[], timeout = 60_000): Promise<s
     // Log only tool location and code; command arguments may contain private URLs.
     console.error("media tool failed", { tool, executable, code: (error as NodeJS.ErrnoException).code });
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new MediaError("Video processing is temporarily unavailable. Please send a screenshot for now.");
+      throw new MediaError(localized(t => t.mediaUnavailable));
     }
-    throw new MediaError("I couldn't process that clip. Use a public Instagram Reel or YouTube link, or upload a file up to 20 MB. Longer videos are analyzed using their first two minutes.");
+    throw new MediaError(localized(t => t.clipFailed));
   }
 }
 
@@ -104,7 +106,7 @@ export function imageDocumentType(mimeType: string | undefined): FrameImage["med
 
 export async function downloadTelegram(url: string, maxBytes = MAX_VIDEO_BYTES): Promise<Buffer> {
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok || !response.body) throw new MediaError("I couldn't download that Telegram file. Please try again.");
+  if (!response.ok || !response.body) throw new MediaError(localized(t => t.telegramDownloadFailed));
   const chunks: Uint8Array[] = [];
   let size = 0;
   const reader = response.body.getReader();
@@ -113,7 +115,7 @@ export async function downloadTelegram(url: string, maxBytes = MAX_VIDEO_BYTES):
       const { done, value } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > maxBytes) throw new MediaError(`Please send a file smaller than ${Math.round(maxBytes / 1024 / 1024)} MB.`);
+      if (size > maxBytes) throw new MediaError(localized(t => t.fileTooLarge(Math.round(maxBytes / 1024 / 1024))));
       chunks.push(value);
     }
   } finally { await reader.cancel().catch(() => {}); }
@@ -139,11 +141,11 @@ export async function prepareVideo(source: { url: string } | { bytes: Buffer }, 
     let caption: string | undefined;
     let sourceDurationSeconds: number | undefined;
     if ("bytes" in source) {
-      if (source.bytes.length > MAX_VIDEO_BYTES) throw new MediaError("Please send a file smaller than 20 MB.");
+      if (source.bytes.length > MAX_VIDEO_BYTES) throw new MediaError(localized(t => t.fileTooLarge(MAX_VIDEO_BYTES / 1024 / 1024)));
       await writeFile(file, source.bytes);
     } else {
       const safeUrl = videoLink(source.url);
-      if (!safeUrl) throw new MediaError("Please send an Instagram Reel or YouTube video link.");
+      if (!safeUrl) throw new MediaError(localized(t => t.notVideoLink));
       await run("yt-dlp", ["--ignore-config", "--no-playlist", "--playlist-items", "1", "--no-progress", "--no-simulate",
         // Full YouTube metadata can exceed several MB; retain just bounded source fields.
         "--print-to-file", "before_dl:%(duration)j", path.join(dir, "source-duration.json"),
@@ -157,7 +159,7 @@ export async function prepareVideo(source: { url: string } | { bytes: Buffer }, 
         ...ffmpegLocationArgs(resolveMediaTool("ffmpeg")), "--merge-output-format", "mp4",
         ...DOWNLOAD_FORMAT_ARGS, "-o", path.join(dir, "clip.%(ext)s"), "--", safeUrl], 120_000);
       const name = (await readdir(dir)).find((name) => /^clip\.(mp4|webm|mkv|mov)$/.test(name));
-      if (!name) throw new MediaError("I couldn't download a usable excerpt. Try a public link or upload a file up to 20 MB.");
+      if (!name) throw new MediaError(localized(t => t.noExcerpt));
       file = path.join(dir, name);
       const [originalDuration, title, description] = await Promise.all([
         readMetadataValue(path.join(dir, "source-duration.json"), 100),
@@ -167,13 +169,13 @@ export async function prepareVideo(source: { url: string } | { bytes: Buffer }, 
       caption = extractCaption({ title, description });
       if (typeof originalDuration === "number" && Number.isFinite(originalDuration) && originalDuration > 0) sourceDurationSeconds = originalDuration;
     }
-    if ((await stat(file)).size > MAX_VIDEO_BYTES) throw new MediaError("Please send a file smaller than 20 MB.");
+    if ((await stat(file)).size > MAX_VIDEO_BYTES) throw new MediaError(localized(t => t.fileTooLarge(MAX_VIDEO_BYTES / 1024 / 1024)));
     const probe = JSON.parse(await run("ffprobe", ["-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "format=duration:stream=codec_type,avg_frame_rate", "-of", "json", file])) as {
       format?: { duration?: string }; streams?: Array<{ codec_type?: string; avg_frame_rate?: string }>;
     };
     const duration = Number(probe.format?.duration);
     if (!Number.isFinite(duration) || duration <= 0) {
-      throw new MediaError("I couldn't read that video's duration. Please send another video or screenshot.");
+      throw new MediaError(localized(t => t.noDuration));
     }
     if ("bytes" in source) sourceDurationSeconds = duration;
     const analyzedDuration = Math.min(duration, MAX_VIDEO_SECONDS);

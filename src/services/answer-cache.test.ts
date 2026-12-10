@@ -103,21 +103,21 @@ test("a cached reply says it was found earlier and keeps the original source's d
   const link = "https://instagram.com/reel/DfFIg8HO2M7/";
   const card = /\n\n🎬 <b>Glass Onion: A Knives Out Mystery<\/b> \(2022\)\n/;
 
-  const web = formatCachedAnswer(WEB, movie, link);
+  const web = formatCachedAnswer(WEB, movie, link, "en");
   assert.match(web, /^♻️ Found earlier for this link\.\n🌐 Web pages showing this image name this title\. The scene has not been independently verified\./);
   assert.match(web, /Found on imdb\.com, themoviedb\.org: “Glass Onion: A Knives Out Mystery \(2022\)”/);
   assert.match(web, card);
 
-  const caption = formatCachedAnswer(EPISODE, movie, link);
+  const caption = formatCachedAnswer(EPISODE, movie, link, "en");
   assert.match(caption, /^♻️ Found earlier for this link\.\n📎 The original post caption names this title\. The scene has not been independently verified\./);
   assert.match(caption, /Megan's Story.*2024.*S2E8/);
   assert.match(caption, /\n\n<a href="https:\/\/instagram\.com\/reel\/DfFIg8HO2M7\/">Original post<\/a>$/);
 
-  const subtitle = formatCachedAnswer({ source: "subtitle", reference: GLASS_ONION, matchedQuotes: ["Is <this> the end?"] }, movie, link);
+  const subtitle = formatCachedAnswer({ source: "subtitle", reference: GLASS_ONION, matchedQuotes: ["Is <this> the end?"] }, movie, link, "en");
   assert.match(subtitle, /^♻️ Found earlier for this link\.\n📖 Dialogue text matches locally indexed subtitles\. The scene has not been independently verified\./);
   assert.match(subtitle, /Matched line: “Is &lt;this&gt; the end\?”/);
 
-  const vision = formatCachedAnswer(VISION, movie, link);
+  const vision = formatCachedAnswer(VISION, movie, link, "en");
   assert.match(vision, /^♻️ Found earlier for this link\.\n🎞️ AI models recognized this title from the clip's frames\./);
   assert.match(vision, card);
   assert.match(vision, /<i>Could also be:<\/i> Glass Onion: A Knives Out Mystery$/);

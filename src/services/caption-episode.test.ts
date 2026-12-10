@@ -40,7 +40,7 @@ test("episode captions require an exact series, episode name and episode air yea
       assert.deepEqual(ref, { id: 202097, type: "tv", episode: { name: "Megan's Story", season: 2, number: 8, year: 2024 } });
       assert.ok(calls.some(url => url.searchParams.get("query") === "Accused" && !url.searchParams.has("first_air_date_year")));
       const { formatCaptionAttribution } = await import("../format.js");
-      const attribution = formatCaptionAttribution(ref!);
+      const attribution = formatCaptionAttribution(ref!, "en");
       assert.match(attribution, /caption/);
       assert.match(attribution, /not been independently verified/);
       assert.match(attribution, /Megan's Story.*2024.*S2E8/);
@@ -82,7 +82,7 @@ test("episode captions require an exact series, episode name and episode air yea
     });
     await t.test("escapes episode names in Telegram attribution", async () => {
       const { formatCaptionAttribution } = await import("../format.js");
-      const text = formatCaptionAttribution({ id: 1, type: "tv", episode: { name: "A <Story> & More", season: 1, number: 2, year: 2024 } });
+      const text = formatCaptionAttribution({ id: 1, type: "tv", episode: { name: "A <Story> & More", season: 1, number: 2, year: 2024 } }, "en");
       assert.match(text, /A &lt;Story&gt; &amp; More/);
       assert.doesNotMatch(text, /<Story>/);
     });

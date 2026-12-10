@@ -1,4 +1,5 @@
 import { config } from "../config.js";
+import type { Language } from "../i18n.js";
 
 const BASE = "https://api.themoviedb.org/3";
 
@@ -30,6 +31,8 @@ export interface MovieDetails {
   id: number;
   title: string;
   original_title: string;
+  /** ISO 639-1, such as "en" or "ru". */
+  original_language?: string;
   release_date?: string;
   overview?: string;
   runtime?: number;
@@ -81,11 +84,37 @@ export async function findMovie(title: string, year: number | null): Promise<num
   return ids.length === 1 ? ids[0]! : null;
 }
 
-export async function getMovie(id: number): Promise<MovieDetails> {
-  return tmdb<MovieDetails>(`/movie/${id}`, {
-    append_to_response: "credits,videos,watch/providers",
-    language: "en-US",
-  });
+/** A translator's text for one language. Movies have `title`, series `name`; untranslated fields are empty. */
+interface Translation { iso_639_1?: string; iso_3166_1?: string; data?: { title?: string; name?: string; overview?: string } }
+type WithTranslations<T> = T & { translations?: { translations?: Translation[] } };
+
+const TRANSLATION_REGIONS: Record<Exclude<Language, "en">, string> = { uz: "UZ", ru: "RU" };
+
+/** English details, with TMDB's translations for any other language. */
+function detailParams(language: Language): Record<string, string> {
+  return { append_to_response: `credits,videos,watch/providers${language === "en" ? "" : ",translations"}`, language: "en-US" };
+}
+
+/**
+ * Takes the title and overview in the reader's language from TMDB's translation records, field by
+ * field, and keeps English for any field nobody translated. TMDB does not document what it returns
+ * for a missing translation when asked for another language (users report empty fields, English,
+ * or the original language), so the details are always requested in English.
+ */
+function localize(media: WithTranslations<MovieDetails>, language: Language): MovieDetails {
+  const { translations, ...details } = media;
+  if (language === "en") return details;
+  const candidates = translations?.translations?.filter(item => item.iso_639_1 === language) ?? [];
+  const translation = candidates.find(item => item.iso_3166_1 === TRANSLATION_REGIONS[language]) ?? candidates[0];
+  const text = (value: string | undefined) => value?.trim() || undefined;
+  // A film made in the reader's language may have no separate translation: its original title is theirs.
+  const title = text(translation?.data?.title) ?? text(translation?.data?.name) ??
+    (details.original_language === language ? details.original_title : details.title);
+  return { ...details, title, overview: text(translation?.data?.overview) ?? details.overview };
+}
+
+export async function getMovie(id: number, language: Language): Promise<MovieDetails> {
+  return localize(await tmdb<WithTranslations<MovieDetails>>(`/movie/${id}`, detailParams(language)), language);
 }
 
 export function posterUrl(path: string | null | undefined): string | null {
@@ -140,15 +169,15 @@ export async function findMedia(title: string, year: number | null): Promise<Med
   return match ? { id: match.id, type: "tv" } : null;
 }
 
-export async function getMedia(ref: MediaReference): Promise<MovieDetails> {
-  if (ref.type === "movie") return getMovie(ref.id);
-  const show = await tmdb<MovieDetails & { name: string; original_name: string; first_air_date?: string; episode_run_time?: number[]; origin_country?: string[] }>(`/tv/${ref.id}`, {
-    append_to_response: "credits,videos,watch/providers", language: "en-US",
-  });
-  return { ...show, media_type: "tv", title: show.name, original_title: show.original_name,
+/** Movie or series details, with the title and overview in the reader's language where TMDB has them. */
+export async function getMedia(ref: MediaReference, language: Language): Promise<MovieDetails> {
+  if (ref.type === "movie") return getMovie(ref.id, language);
+  const show = await tmdb<WithTranslations<MovieDetails & { name: string; original_name: string; first_air_date?: string; episode_run_time?: number[]; origin_country?: string[] }>>(
+    `/tv/${ref.id}`, detailParams(language));
+  return localize({ ...show, media_type: "tv", title: show.name, original_title: show.original_name,
     release_date: show.first_air_date, runtime: show.episode_run_time?.[0],
     production_countries: show.production_countries ?? [],
     credits: show.credits ?? { cast: [], crew: [] }, videos: show.videos ?? { results: [] },
     "watch/providers": show["watch/providers"] ?? { results: {} },
-  };
+  }, language);
 }

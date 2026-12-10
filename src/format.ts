@@ -1,4 +1,5 @@
 import { config } from "./config.js";
+import { countryName, genreName, messages, type Language } from "./i18n.js";
 import type { CachedAnswer } from "./services/answer-cache.js";
 import type { MovieDetails, MediaReference, TVEpisodeReference } from "./services/tmdb.js";
 import type { SubtitleMatch } from "./services/subtitle-match.js";
@@ -13,53 +14,67 @@ function escapeHtml(text: string): string {
 }
 
 /** For an episode match, name the episode; the card below describes the series. */
-function episodeLines(reference: MediaReference | TVEpisodeReference): string {
+function episodeLines(reference: MediaReference | TVEpisodeReference, language: Language): string {
   if (!("episode" in reference)) return "";
   const episode = reference.episode;
-  return `\n\nEpisode: <b>${escapeHtml(episode.name)}</b> (${episode.year}) · S${episode.season}E${episode.number}\nSeries details below:`;
+  return "\n\n" + messages[language].episode(escapeHtml(episode.name), episode.year, episode.season, episode.number);
 }
 
-export function formatCaptionAttribution(reference: MediaReference | TVEpisodeReference): string {
-  return "📎 The original post caption names this title. The scene has not been independently verified." + episodeLines(reference);
+export function formatCaptionAttribution(reference: MediaReference | TVEpisodeReference, language: Language): string {
+  const t = messages[language];
+  return `${t.captionNamesTitle} ${t.notVerified}` + episodeLines(reference, language);
 }
 
 /** Sites are named but not linked: matching pages include unlicensed reposts. */
-export function formatWebAttribution(match: WebMatch): string {
-  return "🌐 Web pages showing this image name this title. The scene has not been independently verified." +
-    `\n\nFound on ${escapeHtml(match.hosts.slice(0, 3).join(", "))}: “${escapeHtml(match.line)}”` + episodeLines(match.reference);
+export function formatWebAttribution(match: WebMatch, language: Language): string {
+  const t = messages[language];
+  return `${t.webNamesTitle} ${t.notVerified}\n\n` +
+    t.foundOn(escapeHtml(match.hosts.slice(0, 3).join(", ")), escapeHtml(match.line)) + episodeLines(match.reference, language);
 }
 
-export function formatSubtitleAttribution(match: Pick<SubtitleMatch, "matchedQuotes">): string {
-  return "📖 Dialogue text matches locally indexed subtitles. The scene has not been independently verified.\n\nMatched line: “" + escapeHtml((match.matchedQuotes[0] ?? "").slice(0, 180)) + "”";
+export function formatSubtitleAttribution(match: Pick<SubtitleMatch, "matchedQuotes">, language: Language): string {
+  const t = messages[language];
+  return `${t.subtitleMatch} ${t.notVerified}\n\n` + t.matchedLine(escapeHtml((match.matchedQuotes[0] ?? "").slice(0, 180)));
+}
+
+/** A link to the post whose caption named the title. */
+export function formatOriginalPost(link: string, language: Language): string {
+  return `<a href="${link}">${messages[language].originalPost}</a>`;
 }
 
 /** A link answered before: the original reply's source wording, under a label saying so. */
-export function formatCachedAnswer(answer: CachedAnswer, movie: MovieDetails, link: string): string {
-  const label = "♻️ Found earlier for this link.\n";
-  const card = formatMovie(movie, 1);
+export function formatCachedAnswer(answer: CachedAnswer, movie: MovieDetails, link: string, language: Language): string {
+  const t = messages[language];
+  const label = `${t.foundEarlier}\n`;
+  const card = formatMovie(movie, 1, language);
   switch (answer.source) {
-    case "caption": return `${label}${formatCaptionAttribution(answer.reference)}\n\n${card}\n\n<a href="${link}">Original post</a>`;
-    case "web": return `${label}${formatWebAttribution(answer)}\n\n${card}`;
-    case "subtitle": return `${label}${formatSubtitleAttribution(answer)}\n\n${card}`;
-    case "vision": return `${label}🎞️ AI models recognized this title from the clip's frames.\n\n${card}${formatAlternatives(answer.alternatives)}`;
+    case "caption": return `${label}${formatCaptionAttribution(answer.reference, language)}\n\n${card}\n\n${formatOriginalPost(link, language)}`;
+    case "web": return `${label}${formatWebAttribution(answer, language)}\n\n${card}`;
+    case "subtitle": return `${label}${formatSubtitleAttribution(answer, language)}\n\n${card}`;
+    case "vision": return `${label}${t.recognizedByModels}\n\n${card}${formatAlternatives(answer.alternatives, language)}`;
   }
 }
 
-function runtime(minutes?: number): string | null {
+function runtime(minutes: number | undefined, language: Language): string | null {
   if (!minutes) return null;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return hours ? `${hours}h ${rest}m` : `${rest}m`;
+  return hours ? messages[language].hoursMinutes(hours, rest) : messages[language].minutes(rest);
 }
 
-export function formatMovie(movie: MovieDetails, confidence: number, tentative = false): string {
+/**
+ * The movie card. Title and overview arrive in the reader's language where TMDB has them
+ * (see getMedia); genre and country names are translated here; people's names stay as TMDB lists them.
+ */
+export function formatMovie(movie: MovieDetails, confidence: number, language: Language, tentative = false): string {
+  const t = messages[language];
   const year = movie.release_date?.slice(0, 4);
   const director = movie.credits.crew.find((person) => person.job === "Director")?.name;
   const cast = movie.credits.cast
     .slice(0, 4)
     .map((person) => person.name)
     .join(", ");
-  const genres = movie.genres.map((genre) => genre.name).join(", ");
+  const genres = movie.genres.map((genre) => genreName(genre, language)).join(", ");
   const trailer = movie.videos.results.find(
     (video) => video.site === "YouTube" && video.type === "Trailer",
   );
@@ -70,11 +85,11 @@ export function formatMovie(movie: MovieDetails, confidence: number, tentative =
 
   // Below ~0.75 the answer is a suggestion, not a result. Say so up front.
   if (tentative) {
-    lines.push("⚠️ <b>Unverified local suggestion</b>\nGemini is unavailable; Ollama suggested this title. It may be incorrect.\n");
-  } else if (confidence < 0.75) lines.push("🤔 <i>My best guess — not certain:</i>\n");
+    lines.push(`${t.tentativeWarning}\n`);
+  } else if (confidence < 0.75) lines.push(`${t.bestGuess}\n`);
 
   lines.push(
-    `${movie.media_type === "tv" ? "📺" : "🎬"} <b>${escapeHtml(movie.title)}</b>${year ? ` (${year})` : ""}${movie.media_type === "tv" ? " · TV series" : ""}`,
+    `${movie.media_type === "tv" ? "📺" : "🎬"} <b>${escapeHtml(movie.title)}</b>${year ? ` (${year})` : ""}${movie.media_type === "tv" ? ` · ${t.tvSeries}` : ""}`,
   );
   if (movie.original_title !== movie.title) {
     lines.push(`<i>${escapeHtml(movie.original_title)}</i>`);
@@ -83,16 +98,16 @@ export function formatMovie(movie: MovieDetails, confidence: number, tentative =
 
   if (movie.vote_average && movie.vote_count) {
     lines.push(
-      `⭐ ${movie.vote_average.toFixed(1)}/10 <i>(${movie.vote_count.toLocaleString()} votes)</i>`,
+      `⭐ ${movie.vote_average.toFixed(1)}/10 <i>(${t.votes(movie.vote_count)})</i>`,
     );
   }
   if (genres) lines.push(`🎭 ${escapeHtml(genres)}`);
   if (director) lines.push(`🎥 ${escapeHtml(director)}`);
   if (cast) lines.push(`👥 ${escapeHtml(cast)}`);
 
-  const length = runtime(movie.runtime);
-  const country = movie.production_countries[0]?.name;
-  const meta = [length, country].filter(Boolean).join(" · ");
+  const length = runtime(movie.runtime, language);
+  const country = movie.production_countries[0];
+  const meta = [length, country && countryName(country, language)].filter(Boolean).join(" · ");
   if (meta) lines.push(`⏱️ ${escapeHtml(meta)}`);
 
   if (movie.overview) {
@@ -102,7 +117,7 @@ export function formatMovie(movie: MovieDetails, confidence: number, tentative =
   if (streaming) lines.push("", `📺 ${escapeHtml(streaming)}`);
 
   const links: string[] = [];
-  if (trailer) links.push(`<a href="https://youtu.be/${trailer.key}">Trailer</a>`);
+  if (trailer) links.push(`<a href="https://youtu.be/${trailer.key}">${t.trailer}</a>`);
   if (movie.imdb_id) {
     links.push(`<a href="https://www.imdb.com/title/${movie.imdb_id}/">IMDb</a>`);
   }
@@ -112,7 +127,7 @@ export function formatMovie(movie: MovieDetails, confidence: number, tentative =
   return lines.join("\n");
 }
 
-export function formatAlternatives(titles: string[]): string {
+export function formatAlternatives(titles: string[], language: Language): string {
   if (titles.length === 0) return "";
-  return `\n\n<i>Could also be:</i> ${titles.map(escapeHtml).join(", ")}`;
+  return `\n\n<i>${messages[language].alsoCouldBe}</i> ${titles.map(escapeHtml).join(", ")}`;
 }
