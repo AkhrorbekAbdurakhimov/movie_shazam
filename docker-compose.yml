@@ -28,6 +28,16 @@ services:
       - state:/app/state
     # Lets a search in progress finish on stop or redeploy.
     stop_grace_period: 1m
+    # Room for other programs on a shared server. Re-encoding a clip takes about 300 MB
+    # and the bot runs at most two at once, so normal use stays well under 1.5 GB. Over
+    # the cap, the kernel ends the largest process in this container, usually ffmpeg:
+    # that search fails and is not charged, and nothing outside the container is touched.
+    # The swap limit equals the memory cap, so the bot never makes the server swap.
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    # Half Docker's default CPU weight: the bot still uses idle CPU, but gives way when
+    # other programs on the server are busy.
+    cpu_shares: 512
     logging:
       driver: local # rotates logs so they cannot fill the disk
 

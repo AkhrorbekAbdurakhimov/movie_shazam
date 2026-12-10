@@ -338,6 +338,14 @@ A copy of the PC's `.env` therefore works as it is: its provider, Ollama setting
 Windows tool paths are ignored. To change one of these settings on the server, edit
 `docker-compose.yml`.
 
+The Compose file also keeps the bot from crowding out other programs on a shared server:
+it may use 1.5 GB of memory and no swap, and when the CPU is busy it gets half the share
+of a default container. Re-encoding a clip takes about 300 MB and the bot runs at most two
+at once, so normal use stays well under the cap; keep about 1.5 GB of memory free for it.
+If the cap is ever reached, the kernel ends the largest process in the container, usually
+ffmpeg: that search fails and is not charged. If the bot itself is ended, Docker restarts
+it. `docker stats --no-stream` shows its memory use next to the limit.
+
 ### Requirements
 
 - A Linux VPS (x86-64 or ARM64) with [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/).
