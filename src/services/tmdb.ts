@@ -46,7 +46,7 @@ export interface MovieDetails {
     cast: Array<{ name: string; order: number }>;
     crew: Array<{ name: string; job: string }>;
   };
-  videos: { results: Array<{ key: string; site: string; type: string; official: boolean }> };
+  videos: { results: Array<{ key: string; site: string; type: string; official: boolean; iso_639_1?: string | null }> };
   "watch/providers": {
     results: Record<string, { link?: string; flatrate?: Array<{ provider_name: string }> }>;
   };
@@ -90,9 +90,34 @@ type WithTranslations<T> = T & { translations?: { translations?: Translation[] }
 
 const TRANSLATION_REGIONS: Record<Exclude<Language, "en">, string> = { uz: "UZ", ru: "RU" };
 
-/** English details, with TMDB's translations for any other language. */
+/**
+ * Trailer languages, best first: the reader's own, then English. Uzbek readers also get the Russian
+ * trailer, which TMDB has for far more films than an Uzbek one, in a language most of them know.
+ */
+const TRAILER_LANGUAGES: Record<Language, readonly string[]> = { en: ["en"], ru: ["ru", "en"], uz: ["uz", "en", "ru"] };
+
+/** English details; for another language, with TMDB's translations and trailers in the reader's languages. */
 function detailParams(language: Language): Record<string, string> {
-  return { append_to_response: `credits,videos,watch/providers${language === "en" ? "" : ",translations"}`, language: "en-US" };
+  const params = { append_to_response: "credits,videos,watch/providers", language: "en-US" };
+  if (language === "en") return params;
+  // Without include_video_language, the appended videos are only those in `language`: English.
+  return { ...params, append_to_response: `${params.append_to_response},translations`, include_video_language: TRAILER_LANGUAGES[language].join(",") };
+}
+
+/**
+ * The YouTube trailers a card links: at most two, in different languages, best first. A trailer in
+ * none of the reader's languages, or with no language, is linked only when there is no other.
+ */
+export function trailers(movie: MovieDetails, language: Language): Array<{ key: string; language: string }> {
+  const youtube = movie.videos.results.filter(video => video.site === "YouTube" && video.type === "Trailer");
+  const picked: Array<{ key: string; language: string }> = [];
+  for (const code of TRAILER_LANGUAGES[language]) {
+    const video = youtube.find(video => video.iso_639_1 === code && !picked.some(trailer => trailer.key === video.key));
+    if (video) picked.push({ key: video.key, language: code });
+    if (picked.length === 2) break;
+  }
+  const first = youtube[0];
+  return picked.length || !first ? picked : [{ key: first.key, language: first.iso_639_1 ?? "" }];
 }
 
 /**

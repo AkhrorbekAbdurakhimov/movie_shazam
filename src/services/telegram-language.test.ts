@@ -7,7 +7,9 @@ import { LANGUAGE_PROMPT, messages } from "../i18n.js";
 
 const GLASS_ONION = { id: 661374, title: "Glass Onion: A Knives Out Mystery", original_title: "Glass Onion: A Knives Out Mystery", original_language: "en",
   release_date: "2022-11-23", overview: "Benoit Blanc travels to Greece.", genres: [{ id: 9648, name: "Mystery" }, { id: 35, name: "Comedy" }],
-  production_countries: [], credits: { cast: [], crew: [] }, videos: { results: [] }, "watch/providers": { results: {} } };
+  production_countries: [], credits: { cast: [], crew: [] }, "watch/providers": { results: {} },
+  videos: { results: [{ key: "glass-en", site: "YouTube", type: "Trailer", official: true, iso_639_1: "en" },
+    { key: "glass-ru", site: "YouTube", type: "Trailer", official: true, iso_639_1: "ru" }] } };
 /** TMDB has a Russian translation of this film, but no Uzbek one. */
 const TRANSLATIONS = [{ iso_639_1: "ru", iso_3166_1: "RU", data: { title: "Достать ножи: Стеклянная луковица", overview: "Бенуа Блан отправляется в Грецию." } }];
 const LANGUAGE_BUTTONS = [["🇺🇿 O‘zbekcha", "lang:uz"], ["🇷🇺 Русский", "lang:ru"], ["🇬🇧 English", "lang:en"]];
@@ -103,13 +105,16 @@ test("the bot replies in each user's language", async (t) => {
       assert.match(russian, /\n\n🎬 <b>Достать ножи: Стеклянная луковица<\/b> \(2022\)\n<i>Glass Onion: A Knives Out Mystery<\/i>\n\n🎭 детектив, комедия\n/);
       assert.match(russian, /\n📝 Бенуа Блан отправляется в Грецию\.\n/);
       assert.match(russian, /\n\n🎁 Бесплатных поисков осталось: 4$/);
-      assert.deepEqual([tmdbRequests.at(-1)!.searchParams.get("language"), tmdbRequests.at(-1)!.searchParams.get("append_to_response")],
-        ["en-US", "credits,videos,watch/providers,translations"]);
+      assert.match(russian, /\n🔗 <a href="https:\/\/youtu\.be\/glass-ru">Трейлер \(RU\)<\/a> · <a href="https:\/\/youtu\.be\/glass-en">Трейлер \(EN\)<\/a> · /);
+      assert.deepEqual(["language", "append_to_response", "include_video_language"].map(name => tmdbRequests.at(-1)!.searchParams.get(name)),
+        ["en-US", "credits,videos,watch/providers,translations", "ru,en"]);
 
       const uzbek = await answer(user(3004, "uz"), "https://instagram.com/p/DfFIg8HO2M7/");
       assert.ok(uzbek.startsWith(`${messages.uz.foundEarlier}\n${messages.uz.webNamesTitle} ${messages.uz.notVerified}\n\n`), uzbek);
       assert.match(uzbek, /\n\n🎬 <b>Glass Onion: A Knives Out Mystery<\/b> \(2022\)\n\n🎭 detektiv, komediya\n/, "no Uzbek translation: the English title");
       assert.match(uzbek, /\n📝 Benoit Blanc travels to Greece\.\n/);
+      assert.match(uzbek, /\n🔗 <a href="https:\/\/youtu\.be\/glass-en">Treyler \(EN\)<\/a> · <a href="https:\/\/youtu\.be\/glass-ru">Treyler \(RU\)<\/a> · /,
+        "Uzbek readers also get the Russian trailer");
       assert.match(uzbek, /\n\n🎁 Qolgan bepul qidiruvlar: 4$/);
     });
 

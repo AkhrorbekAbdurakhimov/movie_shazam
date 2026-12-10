@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findMedia, findMovie, getMedia } from "./tmdb.js";
+import { findMedia, findMovie, getMedia, trailers, type MovieDetails } from "./tmdb.js";
 import { formatMovie } from "../format.js";
 import { captionMatch } from "./caption-match.js";
 
@@ -63,6 +63,7 @@ test("Russian and Uzbek details come from TMDB's translations, with English for 
     const english = await getMedia(matrix, "en");
     assert.deepEqual([requests.at(-1)!.searchParams.get("language"), requests.at(-1)!.searchParams.get("append_to_response")],
       ["en-US", "credits,videos,watch/providers"], "English needs no translations");
+    assert.equal(requests.at(-1)!.searchParams.has("include_video_language"), false, "English trailers only, as before");
     assert.deepEqual([english.title, english.overview], ["The Matrix", "A hacker learns the truth."]);
     assert.equal("translations" in english, false);
 
@@ -73,6 +74,7 @@ test("Russian and Uzbek details come from TMDB's translations, with English for 
     const russian = await getMedia(matrix, "ru");
     assert.deepEqual([requests.at(-1)!.searchParams.get("language"), requests.at(-1)!.searchParams.get("append_to_response")],
       ["en-US", "credits,videos,watch/providers,translations"], "one request: English details and the translations");
+    assert.equal(requests.at(-1)!.searchParams.get("include_video_language"), "ru,en", "Russian and English trailers");
     assert.deepEqual([russian.title, russian.original_title, russian.overview], ["Матрица", "The Matrix", "A hacker learns the truth."],
       "the empty Russian overview falls back to English");
     const card = formatMovie(russian, 1, "ru");
@@ -85,6 +87,7 @@ test("Russian and Uzbek details come from TMDB's translations, with English for 
     // TMDB has few Uzbek translations: whatever exists is used, and the rest stays English.
     translations.push({ iso_639_1: "uz", iso_3166_1: "UZ", data: { title: "", overview: "Xaker haqiqatni bilib oladi." } });
     const uzbek = await getMedia(matrix, "uz");
+    assert.equal(requests.at(-1)!.searchParams.get("include_video_language"), "uz,en,ru", "Uzbek, English and Russian trailers");
     assert.deepEqual([uzbek.title, uzbek.overview], ["The Matrix", "Xaker haqiqatni bilib oladi."]);
     translations = [];
     const untranslated = await getMedia(matrix, "uz");
@@ -107,6 +110,31 @@ test("Russian and Uzbek details come from TMDB's translations, with English for 
     if (originalToken === undefined) delete process.env.TMDB_ACCESS_TOKEN;
     else process.env.TMDB_ACCESS_TOKEN = originalToken;
   }
+});
+
+test("trailers come in the reader's language, with English beside them, and Uzbek readers also get the Russian one", () => {
+  const video = (key: string, iso_639_1: string | null, type = "Trailer", site = "YouTube") => ({ key, site, type, official: true, iso_639_1 });
+  const movie = (results: ReturnType<typeof video>[]): MovieDetails => ({ id: 603, media_type: "movie", title: "The Matrix", original_title: "The Matrix",
+    genres: [], production_countries: [], credits: { cast: [], crew: [] }, videos: { results }, "watch/providers": { results: {} } });
+  const matrix = movie([video("ru-teaser", "ru", "Teaser"), video("en-1", "en"), video("ru-vimeo", "ru", "Trailer", "Vimeo"), video("ru-1", "ru"), video("ru-2", "ru"), video("en-2", "en")]);
+  const links = (details: MovieDetails, language: "uz" | "ru" | "en") => formatMovie(details, 1, language).split("\n").at(-1);
+
+  assert.deepEqual(trailers(matrix, "ru"), [{ key: "ru-1", language: "ru" }, { key: "en-1", language: "en" }], "the first YouTube trailer in each language");
+  assert.equal(links(matrix, "ru"), '🔗 <a href="https://youtu.be/ru-1">Трейлер (RU)</a> · <a href="https://youtu.be/en-1">Трейлер (EN)</a> · ' +
+    '<a href="https://www.themoviedb.org/movie/603">TMDB</a>');
+  assert.equal(links(matrix, "uz"), '🔗 <a href="https://youtu.be/en-1">Treyler (EN)</a> · <a href="https://youtu.be/ru-1">Treyler (RU)</a> · ' +
+    '<a href="https://www.themoviedb.org/movie/603">TMDB</a>');
+  assert.equal(links(matrix, "en"), '🔗 <a href="https://youtu.be/en-1">Trailer</a> · <a href="https://www.themoviedb.org/movie/603">TMDB</a>', "English as before");
+
+  const englishOnly = movie([video("en-1", "en")]);
+  assert.equal(links(englishOnly, "ru"), '🔗 <a href="https://youtu.be/en-1">Трейлер</a> · <a href="https://www.themoviedb.org/movie/603">TMDB</a>',
+    "one trailer needs no language tag");
+  const uzbekToo = movie([video("ru-1", "ru"), video("uz-1", "uz"), video("en-1", "en")]);
+  assert.deepEqual(trailers(uzbekToo, "uz").map(trailer => trailer.key), ["uz-1", "en-1"], "at most two, best first");
+  assert.deepEqual(trailers(movie([video("old", null), video("fr-1", "fr")]), "ru"), [{ key: "old", language: "" }],
+    "a trailer in none of the reader's languages is still better than none");
+  assert.deepEqual(trailers(movie([video("ru-teaser", "ru", "Teaser")]), "ru"), []);
+  assert.doesNotMatch(formatMovie(movie([]), 1, "ru"), /Трейлер/);
 });
 
 test("TMDB lookup rejects unrelated search hits and wrong-year remakes", async () => {

@@ -220,6 +220,9 @@ whatever the app's language; a user who never picks one follows the app.
   own line, and a Russian-language film keeps its Russian title for Russian readers.
   Details are requested in English with TMDB's translations appended, because TMDB does
   not document what it returns in place of a missing translation.
+- Trailers: Russian readers get the Russian trailer with the English one beside it, and
+  Uzbek readers the English one with the Russian one beside it (an Uzbek one first, where
+  TMDB has it). English readers get one trailer, as before.
 - Genre names come from a table in `src/i18n.ts` and country names from Node's built-in
   Unicode data. Cast and crew names stay as TMDB lists them.
 - Telegram picks the command menu by the app's language, so it can differ from a

@@ -1,7 +1,7 @@
 import { config } from "./config.js";
 import { countryName, genreName, messages, type Language } from "./i18n.js";
 import type { CachedAnswer } from "./services/answer-cache.js";
-import type { MovieDetails, MediaReference, TVEpisodeReference } from "./services/tmdb.js";
+import { trailers, type MovieDetails, type MediaReference, type TVEpisodeReference } from "./services/tmdb.js";
 import type { SubtitleMatch } from "./services/subtitle-match.js";
 import type { WebMatch } from "./services/web-match.js";
 
@@ -64,7 +64,8 @@ function runtime(minutes: number | undefined, language: Language): string | null
 
 /**
  * The movie card. Title and overview arrive in the reader's language where TMDB has them
- * (see getMedia); genre and country names are translated here; people's names stay as TMDB lists them.
+ * (see getMedia), and so do trailers (see trailers); genre and country names are translated here;
+ * people's names stay as TMDB lists them.
  */
 export function formatMovie(movie: MovieDetails, confidence: number, language: Language, tentative = false): string {
   const t = messages[language];
@@ -75,9 +76,6 @@ export function formatMovie(movie: MovieDetails, confidence: number, language: L
     .map((person) => person.name)
     .join(", ");
   const genres = movie.genres.map((genre) => genreName(genre, language)).join(", ");
-  const trailer = movie.videos.results.find(
-    (video) => video.site === "YouTube" && video.type === "Trailer",
-  );
   const providers = movie["watch/providers"].results[config.watchRegion];
   const streaming = providers?.flatrate?.map((p) => p.provider_name).join(", ");
 
@@ -117,7 +115,12 @@ export function formatMovie(movie: MovieDetails, confidence: number, language: L
   if (streaming) lines.push("", `📺 ${escapeHtml(streaming)}`);
 
   const links: string[] = [];
-  if (trailer) links.push(`<a href="https://youtu.be/${trailer.key}">${t.trailer}</a>`);
+  const trailerLinks = trailers(movie, language);
+  for (const trailer of trailerLinks) {
+    // Two trailers say which language each is in: "Трейлер (RU) · Трейлер (EN)".
+    const label = trailerLinks.length > 1 ? `${t.trailer} (${trailer.language.toUpperCase()})` : t.trailer;
+    links.push(`<a href="https://youtu.be/${trailer.key}">${label}</a>`);
+  }
   if (movie.imdb_id) {
     links.push(`<a href="https://www.imdb.com/title/${movie.imdb_id}/">IMDb</a>`);
   }
