@@ -35,4 +35,6 @@ Times are wall-clock per run, including download, local evidence extraction wher
 
 Flash-Lite abstained on Glass Onion, describing the stylized reel as AI-generated content, and named no wrong title. `gemini-3.5-flash` matched the main model on both clips. Flash-Lite models usually get higher free-tier request limits than full Flash models, so the choice trades recognition against how many requests the fallback can serve; check current quotas in AI Studio. The project owner chose recognition, and the default fallback became `gemini-3.5-flash`. Two clips cannot rank the models in general. Repeat with `GEMINI_MODEL=MODEL GEMINI_FALLBACK_MODEL= npm run eval -- CASE_ID`.
 
+Update, 2026-12-10: Google retired `gemini-3.5-flash` and now routes its requests to `gemini-3.6-flash`, so this fallback no longer backed anything up. The default fallback is now `gemini-3.5-flash-lite`; see [the model comparison](gemini-model-choice-2026-12-10.md).
+
 Raw results are in `eval/gemini-hybrid/2026-12-09/`. Repeat with `npm run eval -- glass-onion-2022` (add `--evidence` for local clues); each run consumes Gemini quota.

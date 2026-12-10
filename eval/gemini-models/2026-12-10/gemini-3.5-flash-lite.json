@@ -1,0 +1,135 @@
+{
+  "date": "2026-12-10",
+  "provider": "gemini",
+  "geminiModel": "gemini-3.5-flash-lite",
+  "geminiFallbackModel": "none (set to the main model, so it is never asked)",
+  "geminiOnlyMinConfidence": 0,
+  "mode": "visual-only",
+  "note": "Single runs with `npm run eval`. The bar was 0 so the raw top candidate is kept; the server's bar is 0.90. Expected titles, captions and the confirmed-link registry were withheld from the models. geminiCalls were logged outside the bot by wrapping fetch; milliseconds is the Gemini request alone. A variant marks a diagnostic request that differs from the bot's: no-temperature drops temperature: 0, and timeout-300000ms allows 5 minutes instead of 90 seconds.",
+  "cases": [
+    {
+      "wallSeconds": 13,
+      "case": "glass-onion-2022",
+      "mode": "visual-only",
+      "excerpt": {
+        "startSeconds": 0,
+        "endSeconds": 72.145805,
+        "trimmed": false
+      },
+      "sceneBox": {
+        "x": 0,
+        "y": 0.2354,
+        "width": 1,
+        "height": 0.5292
+      },
+      "expectedTitle": "Glass Onion: A Knives Out Mystery",
+      "expectedYear": 2022,
+      "outcome": "unidentified",
+      "candidateOutcome": "unidentified",
+      "result": {
+        "identified": false,
+        "candidates": [],
+        "reason_if_unidentified": "The frames show AI-generated video content featuring Dave Bautista with an unusual game board, not a real movie or TV series.",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "geminiCalls": [
+        {
+          "at": "2026-12-10T11:04:21.919Z",
+          "status": 200,
+          "milliseconds": 3503,
+          "modelVersion": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokens": 5810,
+            "outputTokens": 52,
+            "thinkingTokens": 0
+          }
+        }
+      ]
+    },
+    {
+      "wallSeconds": 17,
+      "case": "cold-mountain-2003",
+      "mode": "visual-only",
+      "excerpt": {
+        "startSeconds": 0,
+        "endSeconds": 93,
+        "trimmed": false
+      },
+      "sceneBox": {
+        "x": 0,
+        "y": 0.3156,
+        "width": 1,
+        "height": 0.4813
+      },
+      "expectedTitle": "Cold Mountain",
+      "expectedYear": 2003,
+      "outcome": "correct",
+      "candidateOutcome": "correct",
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Cold Mountain",
+            "year": 2003,
+            "confidence": 0.95,
+            "evidence": "Frames clearly show Jude Law as Inman and Nicole Kidman as Ada Monroe from the film Cold Mountain."
+          }
+        ],
+        "reason_if_unidentified": "",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "geminiCalls": [
+        {
+          "at": "2026-12-10T11:05:02.103Z",
+          "status": 200,
+          "milliseconds": 4141,
+          "modelVersion": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokens": 5770,
+            "outputTokens": 93,
+            "thinkingTokens": 0
+          }
+        }
+      ]
+    },
+    {
+      "wallSeconds": 11,
+      "case": "ghost-soldier-2026",
+      "mode": "visual-only",
+      "excerpt": {
+        "startSeconds": 0,
+        "endSeconds": 38.635958,
+        "trimmed": false
+      },
+      "sceneBox": {
+        "x": 0,
+        "y": 0.2271,
+        "width": 1,
+        "height": 0.7729
+      },
+      "expectedTitle": "Ghost Soldier",
+      "expectedYear": 2026,
+      "outcome": "unidentified",
+      "candidateOutcome": "unidentified",
+      "result": {
+        "identified": false,
+        "candidates": [],
+        "reason_if_unidentified": "The frames show generic action scenes with unknown actors, stylized text overlays in another language, and no recognizable specific film elements.",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "geminiCalls": [
+        {
+          "at": "2026-12-10T11:05:53.399Z",
+          "status": 200,
+          "milliseconds": 3160,
+          "modelVersion": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokens": 5830,
+            "outputTokens": 51,
+            "thinkingTokens": 0
+          }
+        }
+      ]
+    }
+  ]
+}

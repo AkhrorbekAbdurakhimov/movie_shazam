@@ -137,10 +137,13 @@ is not a calibrated accuracy guarantee. Gemini abstentions remain abstentions. A
 provider answer that claims identification without candidates, or lists candidates
 while abstaining, is treated as an abstention.
 After HTTP 429 or exhausted HTTP 500/502/503/504 retries, the bot asks
-`GEMINI_FALLBACK_MODEL` (default `gemini-3.5-flash`) once. Each Gemini model has
+`GEMINI_FALLBACK_MODEL` (default `gemini-3.5-flash-lite`) once. Each Gemini model has
 its own free-tier quota, so the fallback can answer when the main model's quota is
 spent or the model is overloaded. Its answer must pass the same rules (0.90 alone, or
-local agreement), and the result records which model answered. Set
+local agreement), and the result records which model answered. The fallback must name
+a different model: one equal to `GEMINI_MODEL` is never asked, and startup logs a
+warning. Don't use `gemini-3.5-flash`, the earlier default: Google retired it and sends
+its requests to `gemini-3.6-flash`. Set
 `GEMINI_FALLBACK_MODEL=` (empty) to disable it. If the fallback is also unavailable,
 hybrid mode retains its local result for diagnostics. It does **not** publish a movie card from that guess,
 regardless of confidence. Explicit `ollama` mode also keeps local title guesses
@@ -171,8 +174,10 @@ must run at `http://127.0.0.1:11434`; override `OLLAMA_URL` and `OLLAMA_MODEL` i
 if needed (loopback URLs and downloaded local models only). Set `OLLAMA_NO_CLOUD=1`
 in the Ollama server environment and restart it to disable Ollama cloud features.
 
-For Gemini verification, add `GEMINI_API_KEY` to `.env`. The default is
-`GEMINI_MODEL=gemini-3.6-flash`. Use a Google project on the free tier and
+For Gemini verification, add `GEMINI_API_KEY` to `.env`. The defaults are
+`GEMINI_MODEL=gemini-3.6-flash` and `GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite`; the
+[2026-12-10 model comparison](docs/superpowers/gemini-model-choice-2026-12-10.md)
+explains the choice. Use a Google project on the free tier and
 check its current model availability and quotas in AI Studio. **An API key does
 not indicate its billing tier: this application cannot enforce free-tier billing.**
 Quota errors do not upgrade the account or switch providers to a paid service.
@@ -701,6 +706,16 @@ Gemini identified `glass-onion-2022` and `cold-mountain-2003` correctly and blin
 same answers, so these well-known films show no accuracy gain from the newer video
 input. These were single runs; the earlier local-only Gemma answers on both clips
 were wrong.
+
+`ghost-soldier-2026` is the bot's first live-test miss: a reel of a film released
+after the models, which Gemini answered with an older film at 0.90 or more. The
+[2026-12-10 model comparison](docs/superpowers/gemini-model-choice-2026-12-10.md)
+ran `gemini-3.6-flash`, `gemini-3.8-flash` and `gemini-3.5-flash-lite` on the three
+downloadable cases. 3.6 Flash identified both older films but named another wrong film
+at 0.95 for Ghost Soldier. Flash-Lite gave no wrong answer: it identified Cold Mountain
+and abstained on the other two. 3.8 Flash answered no request that day: Google reported
+high demand, or the request timed out. 3.6 Flash stayed the main model and Flash-Lite
+became the fallback.
 
 The [local model comparison](docs/superpowers/local-model-comparison-2026-10-29.md)
 records Gemma 4B and Qwen3-VL 8B results on six saved clips. Neither identified the

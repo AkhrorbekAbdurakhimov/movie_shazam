@@ -1,0 +1,94 @@
+{
+  "date": "2026-12-10",
+  "provider": "gemini",
+  "geminiModel": "gemini-3.8-flash",
+  "geminiFallbackModel": "none (set to the main model, so it is never asked)",
+  "geminiOnlyMinConfidence": 0,
+  "mode": "visual-only",
+  "note": "Single runs with `npm run eval`. The bar was 0 so the raw top candidate is kept; the server's bar is 0.90. Expected titles, captions and the confirmed-link registry were withheld from the models. geminiCalls were logged outside the bot by wrapping fetch; milliseconds is the Gemini request alone. A variant marks a diagnostic request that differs from the bot's: no-temperature drops temperature: 0, and timeout-300000ms allows 5 minutes instead of 90 seconds.",
+  "cases": [
+    {
+      "case": "glass-onion-2022",
+      "outcome": "no answer",
+      "note": "Every request failed (HTTP 503 or a timeout); see geminiCalls.",
+      "geminiCalls": [
+        {
+          "at": "2026-12-10T11:07:11.323Z",
+          "variant": "timeout-300000ms",
+          "status": 503,
+          "milliseconds": 2180,
+          "error": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        },
+        {
+          "at": "2026-12-10T11:07:14.512Z",
+          "variant": "timeout-300000ms",
+          "status": 503,
+          "milliseconds": 1040,
+          "error": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        }
+      ]
+    },
+    {
+      "case": "cold-mountain-2003",
+      "outcome": "no answer",
+      "note": "Every request failed (HTTP 503 or a timeout); see geminiCalls.",
+      "geminiCalls": [
+        {
+          "at": "2026-12-10T10:59:06.889Z",
+          "status": "threw",
+          "milliseconds": 90021,
+          "error": "TimeoutError: The operation was aborted due to timeout"
+        },
+        {
+          "at": "2026-12-10T11:01:31.530Z",
+          "variant": "no-temperature",
+          "status": 503,
+          "milliseconds": 2094,
+          "error": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        },
+        {
+          "at": "2026-12-10T11:01:34.672Z",
+          "variant": "no-temperature",
+          "status": "threw",
+          "milliseconds": 89984,
+          "error": "TimeoutError: The operation was aborted due to timeout"
+        },
+        {
+          "at": "2026-12-10T11:06:50.553Z",
+          "variant": "timeout-300000ms",
+          "status": 503,
+          "milliseconds": 2474,
+          "error": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        },
+        {
+          "at": "2026-12-10T11:06:54.043Z",
+          "variant": "timeout-300000ms",
+          "status": 503,
+          "milliseconds": 2364,
+          "error": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        }
+      ]
+    },
+    {
+      "case": "ghost-soldier-2026",
+      "outcome": "no answer",
+      "note": "Every request failed (HTTP 503 or a timeout); see geminiCalls.",
+      "geminiCalls": [
+        {
+          "at": "2026-12-10T11:07:29.255Z",
+          "variant": "timeout-300000ms",
+          "status": 503,
+          "milliseconds": 4793,
+          "error": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        },
+        {
+          "at": "2026-12-10T11:07:35.063Z",
+          "variant": "timeout-300000ms",
+          "status": 503,
+          "milliseconds": 2735,
+          "error": "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        }
+      ]
+    }
+  ]
+}

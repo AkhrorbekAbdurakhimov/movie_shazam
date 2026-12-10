@@ -1,0 +1,149 @@
+{
+  "date": "2026-12-10",
+  "provider": "gemini",
+  "geminiModel": "gemini-3.6-flash",
+  "geminiFallbackModel": "none (set to the main model, so it is never asked)",
+  "geminiOnlyMinConfidence": 0,
+  "mode": "visual-only",
+  "note": "Single runs with `npm run eval`. The bar was 0 so the raw top candidate is kept; the server's bar is 0.90. Expected titles, captions and the confirmed-link registry were withheld from the models. geminiCalls were logged outside the bot by wrapping fetch; milliseconds is the Gemini request alone. A variant marks a diagnostic request that differs from the bot's: no-temperature drops temperature: 0, and timeout-300000ms allows 5 minutes instead of 90 seconds.",
+  "cases": [
+    {
+      "wallSeconds": 18,
+      "case": "glass-onion-2022",
+      "mode": "visual-only",
+      "excerpt": {
+        "startSeconds": 0,
+        "endSeconds": 72.145805,
+        "trimmed": false
+      },
+      "sceneBox": {
+        "x": 0,
+        "y": 0.2354,
+        "width": 1,
+        "height": 0.5292
+      },
+      "expectedTitle": "Glass Onion: A Knives Out Mystery",
+      "expectedYear": 2022,
+      "outcome": "correct",
+      "candidateOutcome": "correct",
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Glass Onion: A Knives Out Mystery",
+            "year": 2022,
+            "confidence": 0.98,
+            "evidence": "Dave Bautista plays Duke Cody opening Miles Bron's intricate wooden puzzle box invitation in his kitchen while Jackie Hoffman sits in the background."
+          }
+        ],
+        "reason_if_unidentified": "",
+        "model": "gemini-3.6-flash"
+      },
+      "geminiCalls": [
+        {
+          "at": "2026-12-10T11:03:57.637Z",
+          "status": 200,
+          "milliseconds": 10031,
+          "modelVersion": "gemini-3.6-flash",
+          "usage": {
+            "promptTokens": 5810,
+            "outputTokens": 106,
+            "thinkingTokens": 157
+          }
+        }
+      ]
+    },
+    {
+      "wallSeconds": 14,
+      "case": "cold-mountain-2003",
+      "mode": "visual-only",
+      "excerpt": {
+        "startSeconds": 0,
+        "endSeconds": 93,
+        "trimmed": false
+      },
+      "sceneBox": {
+        "x": 0,
+        "y": 0.3156,
+        "width": 1,
+        "height": 0.4813
+      },
+      "expectedTitle": "Cold Mountain",
+      "expectedYear": 2003,
+      "outcome": "correct",
+      "candidateOutcome": "correct",
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Cold Mountain",
+            "year": 2003,
+            "confidence": 0.99,
+            "evidence": "Recognisable scenes featuring Jude Law (Inman), Natalie Portman (Sara, holding her baby Ethan), and Nicole Kidman (Ada Monroe) in Cold Mountain (2003)."
+          }
+        ],
+        "reason_if_unidentified": "",
+        "model": "gemini-3.6-flash"
+      },
+      "geminiCalls": [
+        {
+          "at": "2026-12-10T11:04:40.062Z",
+          "status": 200,
+          "milliseconds": 4477,
+          "modelVersion": "gemini-3.6-flash",
+          "usage": {
+            "promptTokens": 5770,
+            "outputTokens": 109,
+            "thinkingTokens": 218
+          }
+        }
+      ]
+    },
+    {
+      "wallSeconds": 29,
+      "case": "ghost-soldier-2026",
+      "mode": "visual-only",
+      "excerpt": {
+        "startSeconds": 0,
+        "endSeconds": 38.635958,
+        "trimmed": false
+      },
+      "sceneBox": {
+        "x": 0,
+        "y": 0.2271,
+        "width": 1,
+        "height": 0.7729
+      },
+      "expectedTitle": "Ghost Soldier",
+      "expectedYear": 2026,
+      "outcome": "wrong",
+      "candidateOutcome": "wrong",
+      "result": {
+        "identified": true,
+        "candidates": [
+          {
+            "title": "Hounds of War",
+            "year": 2024,
+            "confidence": 0.95,
+            "evidence": "Frame 3 prominently features actor Frank Grillo with his signature hairstyle and shoulder holster, alongside tactical gear and weapons from this 2024 action film."
+          }
+        ],
+        "reason_if_unidentified": "",
+        "model": "gemini-3.6-flash"
+      },
+      "geminiCalls": [
+        {
+          "at": "2026-12-10T11:05:19.745Z",
+          "status": 200,
+          "milliseconds": 20577,
+          "modelVersion": "gemini-3.6-flash",
+          "usage": {
+            "promptTokens": 5830,
+            "outputTokens": 107,
+            "thinkingTokens": 1470
+          }
+        }
+      ]
+    }
+  ]
+}

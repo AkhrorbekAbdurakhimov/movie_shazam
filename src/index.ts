@@ -4,6 +4,7 @@ import { commandMenu, LANGUAGES } from "./i18n.js";
 import { resolveMediaTool } from "./services/media-tools.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { sameFallbackWarning } from "./services/identify.js";
 import { localEvidenceStatus } from "./services/local-evidence.js";
 import { webSearchEnabled } from "./services/web-match.js";
 import { visionUsage } from "./services/vision-budget.js";
@@ -37,6 +38,8 @@ async function main(): Promise<void> {
   // Also validates the settings at startup rather than on the first search.
   const provider = config.identificationProvider;
   console.log(`Identification: ${provider}` + (provider === "gemini" ? `; answers need ${config.geminiOnlyMinConfidence} confidence or more` : ""));
+  const fallbackWarning = provider === "ollama" ? undefined : sameFallbackWarning();
+  if (fallbackWarning) console.warn(fallbackWarning);
   const evidence = await localEvidenceStatus();
   console.log(`Local evidence: ${evidence.enabled ? "enabled" : "disabled"}; speech assets ${evidence.speechAssets ? "installed" : "missing"}; OCR assets ${evidence.ocrAssets ? "installed" : "missing"}`);
   if (!webSearchEnabled()) console.log("Web image search: disabled (no VISION_API_KEY)");

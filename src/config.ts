@@ -52,8 +52,11 @@ export const config = {
   get geminiOnlyMinConfidence(): number { return fraction("GEMINI_ONLY_MIN_CONFIDENCE", 0.75); },
   get geminiApiKey(): string { return process.env.GEMINI_API_KEY?.trim() ?? ""; },
   get geminiModel(): string { return process.env.GEMINI_MODEL ?? "gemini-3.6-flash"; },
-  /** Asked when the main model is out of quota or overloaded. Set it empty to disable. */
-  get geminiFallbackModel(): string { return (process.env.GEMINI_FALLBACK_MODEL ?? "gemini-3.5-flash").trim(); },
+  /**
+   * Asked when the main model is out of quota or overloaded, so it must name a different
+   * model; each has its own quota. Set it empty to disable.
+   */
+  get geminiFallbackModel(): string { return (process.env.GEMINI_FALLBACK_MODEL ?? "gemini-3.5-flash-lite").trim(); },
   /** Google Cloud Vision key for web image search. Kept apart from Gemini: it needs billing. */
   get visionApiKey(): string { return process.env.VISION_API_KEY?.trim() ?? ""; },
   /** Vision units allowed per billing month. The default is Google's free allowance; 0 pauses web search. */

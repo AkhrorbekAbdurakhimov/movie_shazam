@@ -160,6 +160,13 @@ async function identifyGeminiWithFallback(frames: FrameImage[], hint?: string): 
   }
 }
 
+/** For the startup log: a fallback that names the main model is never asked, so it backs nothing up. */
+export function sameFallbackWarning(): string | undefined {
+  const model = config.geminiModel.trim();
+  if (!model || config.geminiFallbackModel !== model) return undefined;
+  return `GEMINI_FALLBACK_MODEL is the same as GEMINI_MODEL (${model}): no other model answers when it is out of quota or overloaded. Set GEMINI_FALLBACK_MODEL to a different model.`;
+}
+
 function unidentified(reason: string): Identification {
   return { identified: false, candidates: [], reason_if_unidentified: reason };
 }

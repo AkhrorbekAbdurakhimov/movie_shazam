@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { identifyFromFrames } from "./identify.js";
+import { identifyFromFrames, sameFallbackWarning } from "./identify.js";
 import { canPublishIdentification } from "./publication.js";
 
 const frame = { base64: "aGVsbG8=", mediaType: "image/jpeg" as const };
@@ -251,5 +251,24 @@ test("provider routing, schema validation, and failure fallback", async (t) => {
     globalThis.fetch = originalFetch;
     for (const key of Object.keys(process.env)) if (!(key in originalEnv)) delete process.env[key];
     Object.assign(process.env, originalEnv);
+  }
+});
+
+test("startup warns when the fallback names the main model", () => {
+  const saved = { GEMINI_MODEL: process.env.GEMINI_MODEL, GEMINI_FALLBACK_MODEL: process.env.GEMINI_FALLBACK_MODEL };
+  try {
+    delete process.env.GEMINI_MODEL; delete process.env.GEMINI_FALLBACK_MODEL;
+    assert.equal(sameFallbackWarning(), undefined, "the defaults name two different models");
+    process.env.GEMINI_MODEL = "model-a"; process.env.GEMINI_FALLBACK_MODEL = " model-a ";
+    assert.match(sameFallbackWarning() ?? "", /GEMINI_FALLBACK_MODEL is the same as GEMINI_MODEL \(model-a\)/);
+    process.env.GEMINI_FALLBACK_MODEL = "model-b";
+    assert.equal(sameFallbackWarning(), undefined);
+    process.env.GEMINI_FALLBACK_MODEL = "";
+    assert.equal(sameFallbackWarning(), undefined, "an empty fallback turns the backup off on purpose");
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });
