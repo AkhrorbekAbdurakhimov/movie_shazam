@@ -95,9 +95,14 @@ function unavailable(error: unknown): boolean {
 /**
  * Each Gemini model's time limit, including the pause and retry after a server error.
  * Healthy answers took 3–21 s on 2026-12-10, so 45 s cuts off only a model that hangs.
- * A hung main model leaves the fallback the same 45 s: the Gemini step takes at most 90 s.
+ * Both models run at once, so the Gemini step takes at most 45 s.
  */
 const GEMINI_TIMEOUT_MS = 45_000;
+/**
+ * The main model's answer is preferred for this share of the limit: 30 of 45 s. On 2026-12-17,
+ * 3.6 Flash gave no answer for 45 s at a time while 3.5 Flash-Lite answered in under a second.
+ */
+const MAIN_MODEL_SHARE = 2 / 3;
 
 function failureReason(error: unknown): string {
   return error instanceof z.ZodError ? "Invalid provider output schema" : error instanceof Error ? error.message.slice(0, 150) : "Unknown error";
@@ -142,11 +147,12 @@ async function identifyOllama(frames: FrameImage[], hint?: string, signal?: Abor
 
 type GeminiBody = { candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
 
-async function identifyGemini(frames: FrameImage[], hint: string | undefined, model: string, timeoutMs: number): Promise<Identification> {
+async function identifyGemini(frames: FrameImage[], hint: string | undefined, model: string, timeoutMs: number, cancel?: AbortSignal): Promise<Identification> {
   const key = config.geminiApiKey;
   if (!key) throw new IdentificationError(localized(t => t.geminiKeyMissing));
-  // One limit for both requests, so a retry cannot double the wait.
-  const signal = AbortSignal.timeout(timeoutMs);
+  // One limit for both requests, so a retry cannot double the wait. `cancel` ends a request whose answer is no longer needed.
+  const limit = AbortSignal.timeout(timeoutMs);
+  const signal = cancel ? AbortSignal.any([limit, cancel]) : limit;
   const request = () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST", signal,
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -181,22 +187,61 @@ async function identifyGemini(frames: FrameImage[], hint: string | undefined, mo
   return { ...validate(candidate.content?.parts?.filter(p => !p.thought).map(p => p.text ?? "").join("") ?? ""), model };
 }
 
+type Outcome = { ok: true; value: Identification } | { ok: false; error: unknown };
+
+function outcome(request: Promise<Identification>): Promise<Outcome> {
+  return request.then(value => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
+}
+
+/** The outcome, if it comes within `milliseconds`. */
+async function within(pending: Promise<Outcome>, milliseconds: number): Promise<Outcome | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { return await Promise.race([pending, new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), milliseconds); })]); }
+  finally { clearTimeout(timer); }
+}
+
+/** The first answer any of the outcomes gives, or undefined once they have all failed. */
+function firstAnswer(outcomes: Array<Promise<Outcome>>): Promise<Identification | undefined> {
+  return new Promise(resolve => {
+    let failed = 0;
+    for (const pending of outcomes) {
+      void pending.then(result => {
+        if (result.ok) resolve(result.value);
+        else if (++failed === outcomes.length) resolve(undefined);
+      });
+    }
+  });
+}
+
 /**
- * Each Gemini model has its own free-tier quota, so a second model can answer when the
- * main one is out of quota, overloaded or hung. Its answer must meet the same publication rules.
+ * The main model and the fallback are asked at once: each has its own free-tier quota, and the
+ * fallback is a faster model. The main model's answer is used when it comes within its share of
+ * the time limit, and so are its abstentions and its errors other than an outage. If it is out of
+ * quota, overloaded, cut off or still silent by then, the first answer either model gives is used,
+ * so a hung main model costs 30 s rather than the search. Every answer meets the same publication rules.
  */
 async function identifyGeminiWithFallback(frames: FrameImage[], hint: string | undefined, timeoutMs: number): Promise<Identification> {
-  try { return await identifyGemini(frames, hint, config.geminiModel, timeoutMs); }
-  catch (error) {
-    const fallback = config.geminiFallbackModel;
-    if (!unavailable(error) || !fallback || fallback === config.geminiModel) throw error;
-    console.warn("Gemini model unavailable; asking the fallback model.", { model: config.geminiModel, reason: failureReason(error), fallback });
-    try { return await identifyGemini(frames, hint, fallback, timeoutMs); }
-    catch (fallbackError) {
-      console.warn("Gemini fallback model failed too.", { model: fallback, reason: failureReason(fallbackError) });
-      throw error; // Treat it as the original outage, as before the fallback existed.
-    }
-  }
+  const model = config.geminiModel;
+  const fallback = config.geminiFallbackModel;
+  if (!fallback || fallback === model) return identifyGemini(frames, hint, model, timeoutMs);
+  const done = new AbortController(); // Ends whichever request is still running once there is a result.
+  const main = outcome(identifyGemini(frames, hint, model, timeoutMs, done.signal));
+  const backup = outcome(identifyGemini(frames, hint, fallback, timeoutMs, done.signal));
+  const preferredMs = Math.round(timeoutMs * MAIN_MODEL_SHARE);
+  try {
+    const early = await within(main, preferredMs);
+    if (early?.ok) return early.value;
+    if (early && !unavailable(early.error)) throw early.error;
+    console.warn("Gemini model unavailable; using the fallback model.",
+      { model, reason: early ? failureReason(early.error) : `no answer within ${preferredMs / 1000} s`, fallback });
+    const answer = await firstAnswer(early ? [backup] : [main, backup]);
+    if (answer) return answer;
+    const second = await backup;
+    if (!second.ok) console.warn("Gemini fallback model failed too.", { model: fallback, reason: failureReason(second.error) });
+    const first = early ?? await main;
+    if (first.ok) return first.value;
+    throw first.error; // Treat it as the main model's outage, as before both were asked at once.
+  } finally { done.abort(); }
 }
 
 /** For the startup log: a fallback that names the main model is never asked, so it backs nothing up. */

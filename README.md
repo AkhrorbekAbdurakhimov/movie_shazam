@@ -137,12 +137,15 @@ heuristic prevents an unreliable local guess from vetoing a stronger result; it
 is not a calibrated accuracy guarantee. Gemini abstentions remain abstentions. A
 provider answer that claims identification without candidates, or lists candidates
 while abstaining, is treated as an abstention.
-After HTTP 429, exhausted HTTP 500/502/503/504 retries, a timeout, or a connection that
-breaks off before any answer, the bot asks
-`GEMINI_FALLBACK_MODEL` (default `gemini-3.5-flash-lite`) once. Each Gemini model has
-its own free-tier quota, so the fallback can answer when the main model's quota is
-spent or the model is overloaded. Its answer must pass the same rules (0.90 alone, or
-local agreement), and the result records which model answered. The fallback must name
+The bot asks `GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL` (default `gemini-3.5-flash-lite`)
+at the same time. The main model's answer is used when it comes within 30 seconds, and so
+are its abstentions and its errors other than an outage. After HTTP 429, exhausted HTTP
+500/502/503/504 retries, a connection that breaks off before any answer, or 30 seconds with
+no answer, the first answer either model gives is used instead; on 2026-12-17, 3.6 Flash
+gave no answer for 45 seconds at a time while 3.5 Flash-Lite answered in under a second.
+Each Gemini model has its own free-tier quota. Asking both adds Flash-Lite's cost to every
+search, about $2 per 1,000 vision requests. A fallback answer must pass the same rules (0.90
+alone, or local agreement), and the result records which model answered. The fallback must name
 a different model: one equal to `GEMINI_MODEL` is never asked, and startup logs a
 warning. Don't use `gemini-3.5-flash`, the earlier default: Google retired it and sends
 its requests to `gemini-3.6-flash`. Set
@@ -162,10 +165,10 @@ One retry is allowed for temporary HTTP 500/502/503/504 errors. A spent model's 
 latency. Each Gemini model gets 45 seconds, including the pause and retry after a server
 error; a model that runs out of time is not retried. Answers took 3 to 21 seconds in the
 [2026-12-10 model comparison](docs/superpowers/gemini-model-choice-2026-12-10.md), so the
-limit cuts off only a model that hangs, and the Gemini step takes at most 90 seconds even
-when the fallback hangs too. Requests do not set `temperature`, `topP` or `topK`: Gemini
-3.6 Flash and 3.5 Flash-Lite ignore them, and Google says later models will reject them
-with HTTP 400.
+limit cuts off only a model that hangs. Both models run at once, so the Gemini step takes at
+most 45 seconds, and a hanging main model delays an answer by 30. Requests do not set
+`temperature`, `topP` or `topK`: Gemini 3.6 Flash and 3.5 Flash-Lite ignore them, and
+Google says later models will reject them with HTTP 400.
 Confidence is self-reported, not measured accuracy. Results below 0.75 are withheld.
 A confident answer can still be an older look-alike of a film newer than the model; see
 [New releases](#new-releases).

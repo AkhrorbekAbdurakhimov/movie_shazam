@@ -53,8 +53,9 @@ export const config = {
   get geminiApiKey(): string { return process.env.GEMINI_API_KEY?.trim() ?? ""; },
   get geminiModel(): string { return process.env.GEMINI_MODEL ?? "gemini-3.6-flash"; },
   /**
-   * Asked when the main model is out of quota or overloaded, so it must name a different
-   * model; each has its own quota. Set it empty to disable.
+   * Asked together with the main model; its answer is used when the main model is out of
+   * quota, overloaded, cut off or slow, so it must name a different model; each has its own
+   * quota. Set it empty to disable.
    */
   get geminiFallbackModel(): string { return (process.env.GEMINI_FALLBACK_MODEL ?? "gemini-3.5-flash-lite").trim(); },
   /** Google Cloud Vision key for web image search. Kept apart from Gemini: it needs billing. */

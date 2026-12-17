@@ -27,6 +27,8 @@ test("provider routing, schema validation, and failure fallback", async (t) => {
   let fallbackHangs = false;
   let mainDrops = false;
   let fallbackDrops = false;
+  /** How long the main model takes to answer. */
+  let mainDelayMs = 0;
   /** A connection that breaks off before any HTTP answer, as fetch reports it. */
   const dropped = () => new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
   /**
@@ -63,6 +65,7 @@ test("provider routing, schema validation, and failure fallback", async (t) => {
     if (transientFailures-- > 0) return Response.json({}, { status: 503 });
     if (mainDrops) throw dropped();
     if (mainHangs) await hang(init!.signal!);
+    if (mainDelayMs) await new Promise(resolve => setTimeout(resolve, mainDelayMs));
     return Response.json({ candidates: [{ finishReason, content: { parts: [{ text: JSON.stringify(remoteResult) }] } }] }, { status: geminiStatus });
   };
   try {
@@ -214,10 +217,10 @@ test("provider routing, schema validation, and failure fallback", async (t) => {
       assert.equal(canPublishIdentification(answer), true);
       assert.deepEqual(geminiModels(), ["main", "fallback"]);
     });
-    await t.test("an overloaded main model falls back after its one retry", async () => {
+    await t.test("an overloaded main model gets its one retry, then the fallback's answer is used", async () => {
       geminiStatus = 503; calls.length = 0;
       assert.equal((await identifyFromFrames([frame])).model, FALLBACK);
-      assert.deepEqual(geminiModels(), ["main", "main", "fallback"]);
+      assert.deepEqual(geminiModels(), ["main", "fallback", "main"], "both are asked at once; the retry comes a second later");
     });
     await t.test("a fallback answer meets the same publication rules", async () => {
       geminiStatus = 429; localResult = result(0.85);
@@ -234,10 +237,10 @@ test("provider routing, schema validation, and failure fallback", async (t) => {
       await assert.rejects(identifyFromFrames([frame]), /quota reached/);
       fallbackStatus = 200;
     });
-    await t.test("a bad request or a disabled fallback never calls the second model", async () => {
+    await t.test("a bad request is not covered by the fallback, and a disabled fallback is never asked", async () => {
       process.env.IDENTIFICATION_PROVIDER = "gemini"; geminiStatus = 400; calls.length = 0;
-      await assert.rejects(identifyFromFrames([frame]), /Gemini HTTP 400/);
-      assert.deepEqual(geminiModels(), ["main"], "a bad request is not an outage");
+      await assert.rejects(identifyFromFrames([frame]), /Gemini HTTP 400/, "a bad request is a fault to fix, not an outage");
+      assert.deepEqual(geminiModels(), ["main", "fallback"], "both were asked at once; the fallback's answer is not used");
       geminiStatus = 429; process.env.GEMINI_FALLBACK_MODEL = ""; calls.length = 0;
       await assert.rejects(identifyFromFrames([frame]), /quota reached/);
       assert.deepEqual(geminiModels(), ["main"]);
@@ -327,6 +330,40 @@ test("provider routing, schema validation, and failure fallback", async (t) => {
         assert.ok(warnings.mock.calls.some(call => /fetch failed: other side closed \(UND_ERR_SOCKET\)/.test(JSON.stringify(call.arguments))),
           "the log names the broken connection");
       } finally { mainDrops = false; fallbackDrops = false; }
+    });
+    const otherFilm = { ...result(0.95), candidates: [{ ...result(0.95).candidates[0], title: "Other film" }] };
+    await t.test("both models are asked at once, and the main model's answer wins when it comes in time", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      geminiStatus = 200; fallbackStatus = 200; remoteResult = result(0.95); fallbackResult = otherFilm;
+      mainDelayMs = 50; calls.length = 0; // The fallback answers first.
+      try {
+        const answer = await identifyFromFrames([frame], undefined, 600);
+        assert.notEqual(answer.model, FALLBACK);
+        assert.equal(answer.candidates[0]?.title, "Example");
+        assert.deepEqual(geminiModels(), ["main", "fallback"]);
+      } finally { mainDelayMs = 0; remoteResult = result(0.85); fallbackResult = result(0.95); }
+    });
+    await t.test("a main model still silent at two thirds of its limit gives way to the fallback before its own limit", async (sub) => {
+      sub.mock.method(console, "warn", () => {});
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      geminiStatus = 200; fallbackStatus = 200; fallbackResult = result(0.95);
+      mainHangs = true;
+      const started = performance.now();
+      try {
+        assert.equal((await identifyFromFrames([frame], undefined, 1_000)).model, FALLBACK);
+        const waited = performance.now() - started;
+        assert.ok(waited >= 600 && waited < 950, `waited ${Math.round(waited)} ms: about 667, not the full 1,000`);
+      } finally { mainHangs = false; }
+    });
+    await t.test("an abstention from the main model is final, even when the fallback names a film", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      geminiStatus = 200; fallbackStatus = 200; fallbackResult = result(0.95);
+      remoteResult = { identified: false, candidates: [], reason_if_unidentified: "No recognisable scene" };
+      try {
+        const answer = await identifyFromFrames([frame], undefined, 600);
+        assert.equal(answer.identified, false);
+        assert.notEqual(answer.model, FALLBACK);
+      } finally { remoteResult = result(0.85); }
     });
     await t.test("the pause and retry after a server error stay within the model's limit", async () => {
       process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;

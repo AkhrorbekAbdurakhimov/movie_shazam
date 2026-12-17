@@ -41,3 +41,5 @@ Startup now logs a warning when `GEMINI_FALLBACK_MODEL` names `GEMINI_MODEL`: su
 2. The bot sends `temperature: 0`. The same Google page says 3.6 Flash and 3.5 Flash-Lite ignore it, that "in future model generations" it returns HTTP 400, and that it should be removed from all requests. The bot does not treat HTTP 400 as an outage, so on such a model every request would fail and the fallback would not be asked either.
 
 Update, 2026-12-10: both are done. A main model that gives no answer within 45 s, including its retry, now counts as unavailable, and the fallback is asked with its own 45 s. Gemini requests no longer set `temperature`.
+
+Update, 2026-12-17: a live search failed that morning, and from the server 3.6 Flash then gave no answer within 45 s to two tiny requests in a row while 3.5 Flash-Lite answered in 0.3 s. Both models are now asked at once: the main model's answer is used if it comes within 30 s, otherwise the first answer either model gives. Asking both adds Flash-Lite's cost, about $2 per 1,000 vision requests, to every search.
