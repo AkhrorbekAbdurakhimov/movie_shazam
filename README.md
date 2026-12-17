@@ -184,6 +184,11 @@ not indicate its billing tier: this application cannot enforce free-tier billing
 Quota errors do not upgrade the account or switch providers to a paid service.
 Local inference has no cloud AI usage fee, but uses your hardware and electricity.
 
+Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms) require you to be 18 or
+older, and bar apps directed at, or likely to be used by, people under 18. So `/terms` says
+first that the bot is for adults, and the bot's Telegram description says it is for users 18
+and older.
+
 ## Free searches and paid credits
 
 Every user gets `FREE_SEARCHES` free searches (default 5). After that, searches are

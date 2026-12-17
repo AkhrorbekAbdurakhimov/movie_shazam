@@ -108,6 +108,14 @@ test("the command menu lists the same commands in every language, within Telegra
   assert.equal(commandMenu("uz").at(-1)!.description, "Tilni o‘zgartirish");
 });
 
+test("the terms say first that the bot is for adults, as Gemini's API terms require", () => {
+  // Google bars apps built on the Gemini API that are aimed at, or likely to be used by, people under 18.
+  for (const language of LANGUAGES) {
+    const firstPoint = messages[language].terms(5).split("\n").find(line => line.startsWith("• "));
+    assert.match(firstPoint ?? "", /\b18\b/, `${language}: ${firstPoint}`);
+  }
+});
+
 test("genre and country names follow the language; English keeps TMDB's", () => {
   assert.deepEqual(Object.keys(GENRE_NAMES.uz).sort(), Object.keys(GENRE_NAMES.ru).sort(), "both tables cover the same TMDB genres");
   assert.equal(genreName({ id: 878, name: "Science Fiction" }, "en"), "Science Fiction");

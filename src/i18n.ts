@@ -131,6 +131,7 @@ Works best when the frame shows a face, a distinctive set, or on-screen text. If
   terms: (free: number) => [
     "📄 Terms",
     "",
+    "• The bot is for adults: by using it, you confirm that you are 18 or older.",
     `• Everyone gets ${free} free ${enPlural(free, "search", "searches")}. After that, searches are sold in packs for Telegram Stars.`,
     "• A search is used only when the bot shows a movie or series card. If it can't identify the movie, nothing is used.",
     "• Answers come from public sources and AI models and can be wrong. Check the details before relying on them.",
@@ -273,6 +274,7 @@ Kadrda inson yuzi, o‘ziga xos joy yoki ekrandagi yozuv bo‘lsa, eng yaxshi na
   terms: free => [
     "📄 Shartlar",
     "",
+    "• Bot kattalar uchun: undan foydalanib, 18 yoshga to‘lganingizni tasdiqlaysiz.",
     `• Har bir foydalanuvchiga ${free} ta bepul qidiruv beriladi. Undan keyin qidiruvlar Telegram Stars evaziga to‘plam holida sotiladi.`,
     "• Qidiruv faqat bot film yoki serial haqidagi ma’lumotni ko‘rsatganda sarflanadi. Bot filmni aniqlay olmasa, hech narsa sarflanmaydi.",
     "• Javoblar ochiq manbalar va sun’iy intellekt modellariga asoslanadi va xato bo‘lishi mumkin. Ularga tayanishdan oldin ma’lumotlarni tekshiring.",
@@ -407,6 +409,7 @@ const ru: Messages = {
   terms: free => [
     "📄 Условия",
     "",
+    "• Бот предназначен для взрослых: пользуясь им, вы подтверждаете, что вам исполнилось 18 лет.",
     `• Каждому пользователю даётся ${free} ${ruFreeSearches(free)}. Затем поиски продаются пакетами за Telegram Stars.`,
     "• Поиск списывается, только когда бот показывает карточку фильма или сериала. Если бот не смог определить фильм, ничего не списывается.",
     "• Ответы берутся из открытых источников и ИИ-моделей и могут быть ошибочными. Проверяйте информацию, прежде чем на неё полагаться.",
