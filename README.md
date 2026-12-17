@@ -137,7 +137,8 @@ heuristic prevents an unreliable local guess from vetoing a stronger result; it
 is not a calibrated accuracy guarantee. Gemini abstentions remain abstentions. A
 provider answer that claims identification without candidates, or lists candidates
 while abstaining, is treated as an abstention.
-After HTTP 429 or exhausted HTTP 500/502/503/504 retries, the bot asks
+After HTTP 429, exhausted HTTP 500/502/503/504 retries, a timeout, or a connection that
+breaks off before any answer, the bot asks
 `GEMINI_FALLBACK_MODEL` (default `gemini-3.5-flash-lite`) once. Each Gemini model has
 its own free-tier quota, so the fallback can answer when the main model's quota is
 spent or the model is overloaded. Its answer must pass the same rules (0.90 alone, or
@@ -146,7 +147,9 @@ a different model: one equal to `GEMINI_MODEL` is never asked, and startup logs 
 warning. Don't use `gemini-3.5-flash`, the earlier default: Google retired it and sends
 its requests to `gemini-3.6-flash`. Set
 `GEMINI_FALLBACK_MODEL=` (empty) to disable it. If the fallback is also unavailable,
-hybrid mode retains its local result for diagnostics. It does **not** publish a movie card from that guess,
+`gemini` mode tells users the recognition service is temporarily unavailable, in their
+language, and uses no search; the log keeps each model's failure. Hybrid mode
+retains its local result for diagnostics. It does **not** publish a movie card from that guess,
 regardless of confidence. Explicit `ollama` mode also keeps local title guesses
 diagnostic; confirmed sources, caption matches and supported local subtitle
 matches can still return titles. If both vision providers fail, the bot reports an
@@ -156,7 +159,13 @@ In `gemini` mode no local model can support a weaker answer, so Gemini answers b
 the [server deployment](#deploy-on-a-linux-server) sets 0.90, the bar hybrid mode applies
 without local agreement.
 One retry is allowed for temporary HTTP 500/502/503/504 errors. A spent model's quota is never retried; no paid-provider fallback is used. Gemini 3/4 requests use low thinking to bound
-latency; requests time out after 90 seconds.
+latency. Each Gemini model gets 45 seconds, including the pause and retry after a server
+error; a model that runs out of time is not retried. Answers took 3 to 21 seconds in the
+[2026-12-10 model comparison](docs/superpowers/gemini-model-choice-2026-12-10.md), so the
+limit cuts off only a model that hangs, and the Gemini step takes at most 90 seconds even
+when the fallback hangs too. Requests do not set `temperature`, `topP` or `topK`: Gemini
+3.6 Flash and 3.5 Flash-Lite ignore them, and Google says later models will reject them
+with HTTP 400.
 Confidence is self-reported, not measured accuracy. Results below 0.75 are withheld.
 A confident answer can still be an older look-alike of a film newer than the model; see
 [New releases](#new-releases).
@@ -546,6 +555,9 @@ the log; the bot keeps running. Send it a screenshot to confirm, and check `/bal
 
 - `docker compose ps` shows whether the bot is running; `docker compose logs --since 1h`
   shows recent output. Logs rotate, so they cannot fill the disk.
+- A search that fails unexpectedly is logged as "media handler failed" with the error's
+  kind and message. The bot token and API keys in that text are masked
+  (`src/services/failure.ts`).
 - The bot restarts after a crash or a server reboot. `docker compose stop` stops it until
   `docker compose start`, and `docker compose restart` restarts it.
 - `docker compose down` removes the container but keeps the state volume. **Never add

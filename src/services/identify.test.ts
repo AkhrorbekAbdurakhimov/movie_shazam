@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { identifyFromFrames, sameFallbackWarning } from "./identify.js";
+import { IdentificationError, identifyFromFrames, sameFallbackWarning } from "./identify.js";
 import { canPublishIdentification } from "./publication.js";
 
 const frame = { base64: "aGVsbG8=", mediaType: "image/jpeg" as const };
@@ -23,26 +23,46 @@ test("provider routing, schema validation, and failure fallback", async (t) => {
   const FALLBACK = "fallback-model";
   let fallbackStatus = 200;
   let fallbackResult: unknown = result(0.95);
+  let mainHangs = false;
+  let fallbackHangs = false;
+  let mainDrops = false;
+  let fallbackDrops = false;
+  /** A connection that breaks off before any HTTP answer, as fetch reports it. */
+  const dropped = () => new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
+  /**
+   * A request that never gets an answer: only its signal ends it, as with fetch. A real
+   * request's open socket keeps Node running until then; a timer stands in for it.
+   */
+  const hang = (signal: AbortSignal) => new Promise<never>((_, reject) => {
+    const socket = setInterval(() => {}, 1_000);
+    const end = () => { clearInterval(socket); reject(signal.reason); };
+    if (signal.aborted) end(); else signal.addEventListener("abort", end, { once: true });
+  });
   process.env.IDENTIFICATION_PROVIDER = "hybrid";
   process.env.GEMINI_API_KEY = "test-key";
   process.env.OLLAMA_URL = "http://127.0.0.1:11434";
   process.env.GEMINI_FALLBACK_MODEL = ""; // Off unless a test turns it on.
   globalThis.fetch = async (input, init) => {
+    if (init?.signal?.aborted) throw init.signal.reason; // Like fetch: a request out of time is never sent.
     const url = String(input);
     const body = JSON.parse(String(init?.body));
     calls.push({ url, body });
     if (url.includes("/api/chat")) {
       ollamaSignal = init?.signal ?? undefined;
-      if (ollamaHangs) await new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason)));
+      if (ollamaHangs) await hang(init!.signal!);
       if (ollamaGate) await ollamaGate;
       if (localFails) throw new Error("offline");
       return Response.json({ message: { content: JSON.stringify(localResult) }, done_reason: "stop" });
     }
     onGeminiRequest?.();
     if (url.includes(`/models/${FALLBACK}:`)) {
+      if (fallbackDrops) throw dropped();
+      if (fallbackHangs) await hang(init!.signal!);
       return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(fallbackResult) }] } }] }, { status: fallbackStatus });
     }
     if (transientFailures-- > 0) return Response.json({}, { status: 503 });
+    if (mainDrops) throw dropped();
+    if (mainHangs) await hang(init!.signal!);
     return Response.json({ candidates: [{ finishReason, content: { parts: [{ text: JSON.stringify(remoteResult) }] } }] }, { status: geminiStatus });
   };
   try {
@@ -246,6 +266,91 @@ test("provider routing, schema validation, and failure fallback", async (t) => {
         delete process.env.GEMINI_ONLY_MIN_CONFIDENCE;
         remoteResult = result(0.85); fallbackResult = result(0.95);
       }
+    });
+    const LIMIT = 100; // Each model's time limit in these tests; the bot's is 45 s.
+    await t.test("a main model that never answers is replaced by the fallback", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "hybrid"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      geminiStatus = 200; fallbackStatus = 200; localFails = false; localResult = result(0.85);
+      mainHangs = true; calls.length = 0;
+      try {
+        const answer = await identifyFromFrames([frame], undefined, LIMIT);
+        assert.equal(answer.model, FALLBACK);
+        assert.equal(canPublishIdentification(answer), true);
+        assert.deepEqual(geminiModels(), ["main", "fallback"], "a request that ran out of time is not retried");
+      } finally { mainHangs = false; }
+    });
+    await t.test("after a timeout, the fallback's answer meets the same bar", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_ONLY_MIN_CONFIDENCE = "0.90";
+      mainHangs = true; fallbackResult = result(0.85);
+      try {
+        assert.equal((await identifyFromFrames([frame], undefined, LIMIT)).identified, false, "gemini mode: 0.85 is below 0.90");
+        process.env.IDENTIFICATION_PROVIDER = "hybrid";
+        localResult = { ...result(0.85), candidates: [{ ...result(0.85).candidates[0], title: "Different film" }] };
+        assert.equal((await identifyFromFrames([frame], undefined, LIMIT)).identified, false, "hybrid mode: 0.85 needs local agreement");
+        localResult = result(0.85);
+        assert.equal((await identifyFromFrames([frame], undefined, LIMIT)).identified, true, "and local agreement is enough");
+      } finally {
+        mainHangs = false; delete process.env.GEMINI_ONLY_MIN_CONFIDENCE;
+        fallbackResult = result(0.95); localResult = result(0.85);
+      }
+    });
+    await t.test("a timeout with no answer from the fallback is handled as an outage", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "hybrid"; localResult = result(0.95);
+      mainHangs = true; fallbackStatus = 429;
+      try {
+        const kept = await identifyFromFrames([frame], undefined, LIMIT);
+        assert.equal(kept.tentative, true, "hybrid mode keeps its local result for diagnostics");
+        assert.equal(canPublishIdentification(kept), false);
+        fallbackStatus = 200; fallbackHangs = true; calls.length = 0;
+        assert.equal((await identifyFromFrames([frame], undefined, LIMIT)).tentative, true, "also when both models hang");
+        assert.deepEqual(geminiModels(), ["main", "fallback"]);
+        process.env.IDENTIFICATION_PROVIDER = "gemini";
+        await assert.rejects(identifyFromFrames([frame], undefined, LIMIT), (error: unknown) =>
+          error instanceof IdentificationError && /temporarily unavailable/.test(error.message), "gemini mode tells users to try again");
+        mainHangs = false; geminiStatus = 429;
+        await assert.rejects(identifyFromFrames([frame], undefined, LIMIT), /quota reached/, "gemini mode still reports a spent quota");
+      } finally {
+        mainHangs = false; fallbackHangs = false; fallbackStatus = 200; geminiStatus = 200; localResult = result(0.85);
+      }
+    });
+    await t.test("a broken connection is an outage too: the fallback answers, or users are asked to try again", async (sub) => {
+      const warnings = sub.mock.method(console, "warn", () => {});
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      geminiStatus = 200; fallbackStatus = 200; fallbackResult = result(0.95);
+      mainDrops = true; calls.length = 0;
+      try {
+        assert.equal((await identifyFromFrames([frame], undefined, LIMIT)).model, FALLBACK);
+        assert.deepEqual(geminiModels(), ["main", "fallback"], "a broken connection is not retried on the same model");
+        fallbackDrops = true;
+        await assert.rejects(identifyFromFrames([frame], undefined, LIMIT), (error: unknown) =>
+          error instanceof IdentificationError && /temporarily unavailable/.test(error.message));
+        assert.ok(warnings.mock.calls.some(call => /fetch failed: other side closed \(UND_ERR_SOCKET\)/.test(JSON.stringify(call.arguments))),
+          "the log names the broken connection");
+      } finally { mainDrops = false; fallbackDrops = false; }
+    });
+    await t.test("the pause and retry after a server error stay within the model's limit", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      geminiStatus = 200; transientFailures = 1; calls.length = 0;
+      const started = performance.now();
+      try {
+        // HTTP 503 at once. The 1 s pause would end after the 300 ms limit, so the retry is never sent.
+        assert.equal((await identifyFromFrames([frame], undefined, 300)).model, FALLBACK);
+        assert.ok(performance.now() - started < 900, "the pause stops at the limit");
+        assert.deepEqual(geminiModels(), ["main", "fallback"]);
+      } finally { transientFailures = 0; }
+    });
+    await t.test("Gemini requests carry no temperature, topP or topK; Ollama keeps temperature 0", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "hybrid"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      geminiStatus = 429; localFails = false; calls.length = 0; // The main model and the fallback are both asked.
+      try {
+        await identifyFromFrames([frame]);
+        const gemini = calls.filter(call => call.url.includes("generativelanguage"));
+        assert.equal(gemini.length, 2);
+        for (const { body } of gemini) {
+          for (const setting of ["temperature", "topP", "topK"]) assert.equal(setting in body.generationConfig, false, setting);
+        }
+        assert.equal(calls.find(call => call.url.includes("/api/chat"))?.body.options.temperature, 0);
+      } finally { geminiStatus = 200; }
     });
   } finally {
     globalThis.fetch = originalFetch;

@@ -39,3 +39,5 @@ Startup now logs a warning when `GEMINI_FALLBACK_MODEL` names `GEMINI_MODEL`: su
 
 1. A timeout does not reach the fallback. Only HTTP 429 and 500–504 count as unavailable. When a model hangs, as 3.8 Flash did three times, the user waits 90 s for an error and the fallback is never asked.
 2. The bot sends `temperature: 0`. The same Google page says 3.6 Flash and 3.5 Flash-Lite ignore it, that "in future model generations" it returns HTTP 400, and that it should be removed from all requests. The bot does not treat HTTP 400 as an outage, so on such a model every request would fail and the fallback would not be asked either.
+
+Update, 2026-12-10: both are done. A main model that gives no answer within 45 s, including its retry, now counts as unavailable, and the fallback is asked with its own 45 s. Gemini requests no longer set `temperature`.

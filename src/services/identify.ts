@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { config } from "../config.js";
 import { localized, LocalizedError } from "../i18n.js";
@@ -69,9 +70,34 @@ export class IdentificationError extends LocalizedError {}
 class GeminiHttpError extends Error {
   constructor(readonly status: number) { super(`Gemini HTTP ${status}`); }
 }
+/** The model gave no complete answer within its time limit: it is overloaded or hung. */
+class GeminiTimeoutError extends Error {
+  constructor(milliseconds: number) { super(`Gemini gave no answer within ${milliseconds / 1000} s`); }
+}
+/** No complete HTTP answer before the limit: the connection failed or broke off. Another try may get through. */
+class GeminiConnectionError extends Error {
+  constructor(cause: unknown) {
+    // fetch reports "fetch failed" and keeps the reason, such as a reset socket, in its own cause.
+    const inner = (cause as { cause?: unknown } | undefined)?.cause;
+    const reason = inner instanceof Error ? `: ${inner.message}` : "";
+    const code = (inner as { code?: unknown } | undefined)?.code;
+    super(`No complete reply from Gemini: ${cause instanceof Error ? cause.message : "unknown error"}${reason}${typeof code === "string" ? ` (${code})` : ""}`);
+  }
+}
 const jsonSchema = z.toJSONSchema(IdentificationSchema);
 /** Spent quota and server overload. Other errors mean misconfiguration or bad output. */
 const UNAVAILABLE = [429, 500, 502, 503, 504];
+/** Spent quota, overload, no answer in time, or a broken connection: another model may still answer. */
+function unavailable(error: unknown): boolean {
+  return error instanceof GeminiTimeoutError || error instanceof GeminiConnectionError ||
+    (error instanceof GeminiHttpError && UNAVAILABLE.includes(error.status));
+}
+/**
+ * Each Gemini model's time limit, including the pause and retry after a server error.
+ * Healthy answers took 3–21 s on 2026-12-10, so 45 s cuts off only a model that hangs.
+ * A hung main model leaves the fallback the same 45 s: the Gemini step takes at most 90 s.
+ */
+const GEMINI_TIMEOUT_MS = 45_000;
 
 function failureReason(error: unknown): string {
   return error instanceof z.ZodError ? "Invalid provider output schema" : error instanceof Error ? error.message.slice(0, 150) : "Unknown error";
@@ -114,26 +140,39 @@ async function identifyOllama(frames: FrameImage[], hint?: string, signal?: Abor
   return { ...validate(body.message?.content ?? ""), model: config.ollamaModel };
 }
 
-async function identifyGemini(frames: FrameImage[], hint: string | undefined, model: string): Promise<Identification> {
+type GeminiBody = { candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
+
+async function identifyGemini(frames: FrameImage[], hint: string | undefined, model: string, timeoutMs: number): Promise<Identification> {
   const key = config.geminiApiKey;
   if (!key) throw new IdentificationError(localized(t => t.geminiKeyMissing));
+  // One limit for both requests, so a retry cannot double the wait.
+  const signal = AbortSignal.timeout(timeoutMs);
   const request = () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST", signal: AbortSignal.timeout(90_000),
+    method: "POST", signal,
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
       contents: [{ role: "user", parts: [ ...frames.map(f => ({ inlineData: { mimeType: f.mediaType, data: f.base64 } })), { text: prompt(frames, hint) }] }],
-      generationConfig: { temperature: 0, maxOutputTokens: 4096, responseMimeType: "application/json", responseJsonSchema: jsonSchema,
+      // No temperature, topP or topK: Gemini 3.6 Flash and 3.5 Flash-Lite ignore them, and Google says
+      // later models will reject them with HTTP 400, which is not an outage the fallback covers.
+      generationConfig: { maxOutputTokens: 4096, responseMimeType: "application/json", responseJsonSchema: jsonSchema,
         ...(/^gemini-[34]/.test(model) ? { thinkingConfig: { thinkingLevel: "low" } } : {}) } }),
   });
-  let response = await request();
-  if ([500, 502, 503, 504].includes(response.status)) {
-    await response.body?.cancel();
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    response = await request();
+  let body: GeminiBody;
+  try {
+    let response = await request();
+    if ([500, 502, 503, 504].includes(response.status)) {
+      await response.body?.cancel();
+      await sleep(1000, undefined, { signal }).catch(() => {}); // Past the limit, the retry fails at once.
+      response = await request();
+    }
+    if (response.status === 429) throw new GeminiHttpError(429);
+    if (!response.ok) throw new GeminiHttpError(response.status);
+    body = await response.json() as GeminiBody;
+  } catch (error) {
+    // An HTTP status is an answer. Any other failure once the limit has passed is the limit; before it, the connection.
+    if (error instanceof GeminiHttpError) throw error;
+    throw signal.aborted ? new GeminiTimeoutError(timeoutMs) : new GeminiConnectionError(error);
   }
-  if (response.status === 429) throw new GeminiHttpError(429);
-  if (!response.ok) throw new GeminiHttpError(response.status);
-  const body = await response.json() as { candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
   const candidate = body.candidates?.[0];
   if (candidate?.finishReason === "SAFETY" || !candidate) {
     return { identified: false, candidates: [], reason_if_unidentified: "The provider could not analyse these images.", model };
@@ -144,15 +183,15 @@ async function identifyGemini(frames: FrameImage[], hint: string | undefined, mo
 
 /**
  * Each Gemini model has its own free-tier quota, so a second model can answer when the
- * main one is out of quota or overloaded. Its answer must meet the same publication rules.
+ * main one is out of quota, overloaded or hung. Its answer must meet the same publication rules.
  */
-async function identifyGeminiWithFallback(frames: FrameImage[], hint?: string): Promise<Identification> {
-  try { return await identifyGemini(frames, hint, config.geminiModel); }
+async function identifyGeminiWithFallback(frames: FrameImage[], hint: string | undefined, timeoutMs: number): Promise<Identification> {
+  try { return await identifyGemini(frames, hint, config.geminiModel, timeoutMs); }
   catch (error) {
     const fallback = config.geminiFallbackModel;
-    if (!(error instanceof GeminiHttpError) || !UNAVAILABLE.includes(error.status) || !fallback || fallback === config.geminiModel) throw error;
-    console.warn("Gemini model unavailable; asking the fallback model.", { model: config.geminiModel, status: error.status, fallback });
-    try { return await identifyGemini(frames, hint, fallback); }
+    if (!unavailable(error) || !fallback || fallback === config.geminiModel) throw error;
+    console.warn("Gemini model unavailable; asking the fallback model.", { model: config.geminiModel, reason: failureReason(error), fallback });
+    try { return await identifyGemini(frames, hint, fallback, timeoutMs); }
     catch (fallbackError) {
       console.warn("Gemini fallback model failed too.", { model: fallback, reason: failureReason(fallbackError) });
       throw error; // Treat it as the original outage, as before the fallback existed.
@@ -171,16 +210,24 @@ function unidentified(reason: string): Identification {
   return { identified: false, candidates: [], reason_if_unidentified: reason };
 }
 
-/** Confidence is self-reported: positive local guesses need an independent check. */
-export async function identifyFromFrames(frames: FrameImage[], hint?: string): Promise<Identification> {
+/**
+ * Confidence is self-reported: positive local guesses need an independent check.
+ * Tests shorten `geminiTimeoutMs`, each Gemini model's limit.
+ */
+export async function identifyFromFrames(frames: FrameImage[], hint?: string, geminiTimeoutMs = GEMINI_TIMEOUT_MS): Promise<Identification> {
   if (!frames.length) throw new Error("identifyFromFrames called with no frames");
   const provider = config.identificationProvider;
   if (provider === "gemini") {
     const minimum = config.geminiOnlyMinConfidence; // Read first: a bad setting must not spend quota.
     let remote: Identification;
-    try { remote = await identifyGeminiWithFallback(frames, hint); }
+    try { remote = await identifyGeminiWithFallback(frames, hint, geminiTimeoutMs); }
     catch (error) {
       if (error instanceof GeminiHttpError && error.status === 429) throw new IdentificationError(localized(t => t.geminiQuota));
+      // An outage the fallback could not cover: users are asked to try again, and the log keeps the cause.
+      if (unavailable(error)) {
+        console.warn("Gemini unavailable; asking the user to try again.", { reason: failureReason(error) });
+        throw new IdentificationError(localized(t => t.recognitionUnavailable));
+      }
       throw error;
     }
     // Without a local model to agree, a deployment can hold Gemini to hybrid mode's 0.90 bar.
@@ -203,7 +250,7 @@ export async function identifyFromFrames(frames: FrameImage[], hint?: string): P
   }
   try {
     // Do not feed the local title to Gemini: avoid anchoring its independent answer.
-    const remote = await identifyGeminiWithFallback(frames, hint);
+    const remote = await identifyGeminiWithFallback(frames, hint, geminiTimeoutMs);
     if (!remote.identified || remote.candidates[0]!.confidence >= 0.9) {
       stopLocal.abort(); // Not needed: free the local GPU for the next request.
       return remote;
@@ -219,7 +266,7 @@ export async function identifyFromFrames(frames: FrameImage[], hint?: string): P
   }
   catch (error) {
     console.warn("Gemini verification unavailable", { reason: failureReason(error) });
-    if (error instanceof GeminiHttpError && UNAVAILABLE.includes(error.status)) {
+    if (unavailable(error)) {
       const local = await localRequest;
       if (local) {
         console.info("Using local Ollama fallback; result is unverified.");

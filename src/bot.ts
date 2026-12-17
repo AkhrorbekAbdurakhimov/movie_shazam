@@ -9,6 +9,7 @@ import { confirmedMatch } from "./services/confirmed.js";
 import { captionMatch } from "./services/caption-match.js";
 import { canPublishIdentification } from "./services/publication.js";
 import { captionYearConflict, premiereConflict } from "./services/premiere.js";
+import { describeFailure } from "./services/failure.js";
 import { downloadTelegram, imageDocumentType, linkKey, prepareVideo, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MediaError, videoLink } from "./services/media.js";
 import { extractLocalEvidence, evidencePrompt } from "./services/local-evidence.js";
 import { findSubtitleMatch } from "./services/subtitle-match.js";
@@ -276,8 +277,8 @@ async function processMedia(ctx: Context): Promise<void> {
     }, shared);
   } catch (error) {
     try { ledger.recordUncharged(userId, "error"); } catch { /* Statistics only. */ }
-    // Avoid logging HTTP errors that may contain the Telegram download token.
-    console.error("media handler failed", error instanceof MediaError || error instanceof IdentificationError ? error.message : "upstream request failed");
+    // The log names what failed; describeFailure masks the Telegram download token and API keys.
+    console.error("media handler failed", error instanceof MediaError || error instanceof IdentificationError ? error.message : describeFailure(error));
     if (!status) return;
     await ctx.api
       .editMessageText(
@@ -291,7 +292,7 @@ async function processMedia(ctx: Context): Promise<void> {
 
 // Return to long polling immediately; admit at most two jobs and one per user.
 bot.on(["message:photo", "message:video", "message:animation", "message:video_note", "message:document", "message:text"], (ctx) => {
-  void processMedia(ctx).catch(() => console.error("media request failed"));
+  void processMedia(ctx).catch((error) => console.error("media request failed", describeFailure(error)));
 });
 
 bot.catch((error) => console.error("bot error", error));
