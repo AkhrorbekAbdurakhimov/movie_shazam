@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { latestRelease, premiereConflict, premiereMarker } from "./premiere.js";
+import { captionYearConflict, latestRelease, premiereConflict, premiereMarker } from "./premiere.js";
 
 /** The caption of Yangi TV's reel from the first live test: Ghost Soldier (2026), answered as The Beekeeper (2024). */
 const YANGI_TV = 'Video by yangitv_uz\nArvoh askar - PREMYERA! Filmni "Yangi TV" ilovasida tomosha qiling!';
@@ -90,4 +90,56 @@ test("a series counts from its newest episode, so a new season's premiere is cur
     { release_date: "2019-07-25", last_air_date: "2024-07-18", next_episode_to_air: { air_date: "2027-01-15" } }, NOW), null, "a season on its way");
   assert.deepEqual(premiereConflict("Serial premyerasi", { release_date: "2011-01-05", last_air_date: "2014-06-11", next_episode_to_air: null }, NOW),
     { marker: "premyerasi", released: "2014-06-11" }, "a series that ended years ago");
+});
+
+/** Like the caption of the reel a user voted 👎: it showed Colony (2026), and Gemini answered The Legend of the Blue Sea. */
+const THIRTY_DAYS = "🎞️ 30 Days (2026)\n\nСюжет: супруги на грани развода теряют память после аварии.\n\n#30days #kdrama";
+/** The Legend of the Blue Sea as getMedia gives a series: release_date is its first episode. */
+const BLUE_SEA = { release_date: "2016-11-16", last_air_date: "2017-01-25", next_episode_to_air: null };
+
+test("an AI answer from years away from the caption's year is withheld", () => {
+  assert.deepEqual(captionYearConflict(THIRTY_DAYS, BLUE_SEA), { years: [2026], released: "2016-11-16", latest: "2017-01-25" });
+  assert.deepEqual(captionYearConflict("Koloniya (2026)", { release_date: "2024-01-10" }),
+    { years: [2026], released: "2024-01-10", latest: "2024-01-10" }, "two years before");
+  assert.deepEqual(captionYearConflict("Dune [1984]", { release_date: "2021-09-15" }),
+    { years: [1984], released: "2021-09-15", latest: "2021-09-15" }, "a remake from years after");
+});
+
+test("an AI answer within a year of the caption's year is shown", () => {
+  assert.equal(captionYearConflict("🎞️ Koloniya (2026)", { release_date: "2026-05-21" }), null, "Colony itself");
+  assert.equal(captionYearConflict("Koloniya (2026)", { release_date: "2025-12-30" }), null, "a year before: a festival or late-December premiere");
+  assert.equal(captionYearConflict("Koloniya (2026)", { release_date: "2027-01-08" }), null, "a year after");
+});
+
+test("a series fits every year from its first episode to its newest", () => {
+  const running = { release_date: "2016-07-15", last_air_date: "2025-12-31", next_episode_to_air: null };
+  assert.equal(captionYearConflict("Stranger Things 4 (2022)", running), null, "a later season's year");
+  assert.equal(captionYearConflict("Stranger Things (2015)", running), null, "a year before the first episode");
+  assert.equal(captionYearConflict("Yangi mavsum (2027)",
+    { release_date: "2019-07-25", last_air_date: "2026-11-20", next_episode_to_air: { air_date: "2027-01-15" } }), null, "a season on its way");
+  assert.deepEqual(captionYearConflict("Serial (2026)", { release_date: "2011-01-05", last_air_date: "2014-06-11", next_episode_to_air: null }),
+    { years: [2026], released: "2011-01-05", latest: "2014-06-11" }, "a series that ended years before");
+});
+
+test("an answer fits if it fits any year the caption gives a title", () => {
+  const caption = "Bad Boys (1995)\nBad Boys for Life (2020)";
+  assert.equal(captionYearConflict(caption, { release_date: "2020-01-15" }), null);
+  assert.deepEqual(captionYearConflict(caption, { release_date: "2003-07-18" }),
+    { years: [1995, 2020], released: "2003-07-18", latest: "2003-07-18" }, "Bad Boys II fits neither");
+});
+
+test("years outside a title line, or an answer with no date, hold nothing against the answer", () => {
+  const captions = [
+    undefined,
+    "",
+    "Kechga ko‘rish uchun ajoyib film",
+    "#kino2026 #film2026",
+    "@kino_2026 sahifasiga obuna bo‘ling",
+    "https://example.com/2026/film",
+    "2026-yilning eng kutilgan filmi",
+    "Yilning eng yaxshi filmi 2026",
+  ];
+  for (const caption of captions) assert.equal(captionYearConflict(caption, BLUE_SEA), null, String(caption));
+  assert.equal(captionYearConflict(THIRTY_DAYS, { release_date: "" }), null, "no date: nothing to hold against the answer");
+  assert.equal(captionYearConflict(THIRTY_DAYS, {}), null);
 });

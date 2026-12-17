@@ -69,6 +69,9 @@ Works best when the frame shows a face, a distinctive set, or on-screen text. If
   tmdbHint: "Please send another scene or a line of dialogue.",
   /** The post calls the clip a premiere or a new film, but the AI models named an older one. */
   premiereTooNew: "🆕 This post presents the film as a new release. I can't recognize films that new yet, so I won't guess.",
+  /** The caption names the film with a year (the first, if it gives several), but the AI models named a film from years away. */
+  captionYearMismatch: (year: number) =>
+    `📅 This post gives the film's year as ${year}, but the closest match I found came out in a different year. It's probably another film, so I won't guess.`,
   /** Ends every reply that found nothing. */
   noSearchUsed: "No search was used.",
   somethingWrong: "😞 Something went wrong on my end. Try again in a moment.",
@@ -215,6 +218,8 @@ Kadrda inson yuzi, o‘ziga xos joy yoki ekrandagi yozuv bo‘lsa, eng yaxshi na
   tmdbNotFound: "🤷 Taklif qilingan filmni TMDB’da tasdiqlay olmadim.",
   tmdbHint: "Iltimos, boshqa sahna yoki dialogdan bir jumla yuboring.",
   premiereTooNew: "🆕 Bu postda film yangi chiqqan deb ko‘rsatilgan. Bunday yangi filmlarni hozircha aniqlay olmayman, shuning uchun taxmin qilib o‘tirmayman.",
+  captionYearMismatch: year =>
+    `📅 Bu postda film yili ${year} deb ko‘rsatilgan, men topgan eng yaqin film esa boshqa yilda chiqqan. Demak, bu boshqa film bo‘lsa kerak, shuning uchun taxmin qilib o‘tirmayman.`,
   noSearchUsed: "Qidiruv sarflanmadi.",
   somethingWrong: "😞 Menda xatolik yuz berdi. Birozdan so‘ng qayta urinib ko‘ring.",
 
@@ -347,6 +352,8 @@ const ru: Messages = {
   tmdbNotFound: "🤷 Не удалось подтвердить предложенный фильм в TMDB.",
   tmdbHint: "Пришлите другую сцену или реплику из диалога.",
   premiereTooNew: "🆕 В этом посте фильм представлен как новинка. Совсем новые фильмы я пока не распознаю, поэтому гадать не стану.",
+  captionYearMismatch: year =>
+    `📅 В этом посте указан год фильма — ${year}, а самый похожий фильм, который я нашёл, вышел в другом году. Скорее всего, это другой фильм, поэтому гадать не стану.`,
   noSearchUsed: "Поиск не списан.",
   somethingWrong: "😞 У меня что-то пошло не так. Попробуйте ещё раз чуть позже.",
 

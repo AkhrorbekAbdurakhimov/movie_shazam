@@ -8,7 +8,7 @@ import { findMedia, getMedia, posterUrl, type MovieDetails } from "./services/tm
 import { confirmedMatch } from "./services/confirmed.js";
 import { captionMatch } from "./services/caption-match.js";
 import { canPublishIdentification } from "./services/publication.js";
-import { premiereConflict } from "./services/premiere.js";
+import { captionYearConflict, premiereConflict } from "./services/premiere.js";
 import { downloadTelegram, imageDocumentType, linkKey, prepareVideo, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MediaError, videoLink } from "./services/media.js";
 import { extractLocalEvidence, evidencePrompt } from "./services/local-evidence.js";
 import { findSubtitleMatch } from "./services/subtitle-match.js";
@@ -244,6 +244,15 @@ async function processMedia(ctx: Context): Promise<void> {
       ledger.recordUncharged(userId, "miss");
       console.info("Withheld an older AI answer for a post presented as new.", { ...premiere, tmdb: `${tmdbId.type}/${tmdbId.id}` });
       await ctx.api.editMessageText(chatId, statusId, `${t.premiereTooNew}\n\n${t.noSearchUsed}`);
+      return;
+    }
+    // A caption may name the film with its year when TMDB doesn't know the title. An answer from
+    // years away is another film: show nothing, charge nothing.
+    const wrongYear = captionYearConflict(platformCaption, movie);
+    if (wrongYear) {
+      ledger.recordUncharged(userId, "miss");
+      console.info("Withheld an AI answer from another year than the post names.", { ...wrongYear, tmdb: `${tmdbId.type}/${tmdbId.id}` });
+      await ctx.api.editMessageText(chatId, statusId, `${t.captionYearMismatch(wrongYear.years[0]!)}\n\n${t.noSearchUsed}`);
       return;
     }
     const alternatives = rest.filter((c) => c.confidence > 0.2).map((c) => c.title);

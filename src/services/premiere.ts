@@ -1,3 +1,4 @@
+import { captionTitles } from "./caption-match.js";
 import type { MovieDetails } from "./tmdb.js";
 
 /**
@@ -53,11 +54,16 @@ export function premiereMarker(caption: string | undefined): string | null {
 
 type ReleaseDates = Partial<Pick<MovieDetails, "release_date" | "last_air_date" | "next_episode_to_air">>;
 
+/** The dates the title came out, oldest first: a film's release; a series' first, latest and next episodes. */
+function releaseDates(media: ReleaseDates): string[] {
+  return [media.release_date, media.last_air_date, media.next_episode_to_air?.air_date]
+    .filter((date): date is string => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date))
+    .sort();
+}
+
 /** The newest date the title came out. A series that is still airing counts from its latest episode. */
 export function latestRelease(media: ReleaseDates): string | undefined {
-  const dates = [media.release_date, media.last_air_date, media.next_episode_to_air?.air_date]
-    .filter((date): date is string => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date));
-  return dates.sort().at(-1);
+  return releaseDates(media).at(-1);
 }
 
 export interface PremiereConflict { marker: string; released: string }
@@ -73,4 +79,36 @@ export function premiereConflict(caption: string | undefined, media: ReleaseDate
   const cutoff = new Date(now);
   cutoff.setUTCMonth(cutoff.getUTCMonth() - PREMIERE_MAX_AGE_MONTHS);
   return released < cutoff.toISOString().slice(0, 10) ? { marker, released } : null;
+}
+
+/**
+ * Kino captions often name the film with its year, as in "🎞️ 30 Days (2026)". When TMDB has no such
+ * title, the caption step finds nothing and the clip goes to the AI models, but the year still rules
+ * films out. An Instagram reel captioned that way showed Colony (2026), and Gemini answered The Legend
+ * of the Blue Sea, a series that aired in 2016 and 2017, above the 0.90 bar.
+ *
+ * So an AI answer must have come out within CAPTION_YEAR_SLACK years of a year the caption gives on a
+ * title line, the lines the caption step reads (`captionTitles`). One year either way allows for a
+ * festival or late-December premiere. Years anywhere else, as in hashtags, links, @accounts or running
+ * text, don't count. A caption with a wrong year, such as the year a dub came out, costs a right
+ * answer too, but at no charge, like a mislabelled premiere.
+ */
+export const CAPTION_YEAR_SLACK = 1;
+
+export interface CaptionYearConflict { years: number[]; released: string; latest: string }
+
+/**
+ * Set when the caption names the film with a year and the answer came out more than CAPTION_YEAR_SLACK
+ * years away from every year it gives. A series counts each year from its first episode to its newest,
+ * so a caption naming a later season's year still fits. A title with no known date is not held against it.
+ */
+export function captionYearConflict(caption: string | undefined, media: ReleaseDates): CaptionYearConflict | null {
+  const years = [...new Set(captionTitles(caption).map(title => title.year))];
+  const dates = releaseDates(media);
+  if (!years.length || !dates.length) return null;
+  const released = dates[0]!;
+  const latest = dates.at(-1)!;
+  const from = Number(released.slice(0, 4)) - CAPTION_YEAR_SLACK;
+  const to = Number(latest.slice(0, 4)) + CAPTION_YEAR_SLACK;
+  return years.some(year => year >= from && year <= to) ? null : { years, released, latest };
 }

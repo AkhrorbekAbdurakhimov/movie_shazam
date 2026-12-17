@@ -26,7 +26,8 @@ the share right per source and the links to correct (see [Votes on answers](#vot
 A link that was answered before is answered from the [answer cache](#answer-cache),
 without downloading the clip again. An AI answer must also fit the post: when the caption
 presents the clip as a premiere or a new film, a film released more than a year earlier
-is not shown (see [New releases](#new-releases)).
+is not shown, and when the caption names the film with its year, neither is a film from
+years away (see [New releases](#new-releases)).
 
 There is no scene database. Identification leans on a vision model that already
 knows films, rather than an index of frames you would have to build and host.
@@ -325,6 +326,22 @@ still gets its answer. The rule and its word lists are in `src/services/premiere
   AI answer…" with the marker, the release date and the TMDB id, to review how often it happens.
 - The [answer cache](#answer-cache) reuses an answer without reading the caption again, so a
   wrong answer cached before this check existed is repeated until it expires or its row is deleted.
+
+### The year in the caption
+
+Kino captions often name the film with its year, as in "🎞️ 30 Days (2026)". When TMDB has no
+such title, the caption step finds nothing and the AI answers, but the year still rules films
+out. An Instagram reel captioned that way showed Colony (2026), and Gemini answered The Legend of
+the Blue Sea, a series that aired in 2016 and 2017.
+
+So when a caption line is a title with a year in brackets, the lines the caption step reads, an
+AI answer must have come out within a year of one of those years; a series fits every year from
+its first episode to its newest. Otherwise the bot replies that the post names another year, and
+no search is used. Years elsewhere in the caption (hashtags, links, @accounts, running text) don't
+count. A caption with a wrong year, such as the year a dub came out, costs a right answer too, at
+no charge. Each withheld answer is logged as "Withheld an AI answer from another year…" with the
+caption's years, the release dates and the TMDB id. The rule is `captionYearConflict` in
+`src/services/premiere.ts`.
 
 ## Web image search (optional)
 
