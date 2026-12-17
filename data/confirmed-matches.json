@@ -29,5 +29,15 @@
     "confirmedBy": "project owner",
     "referenceUrl": "https://www.themoviedb.org/movie/1562642",
     "note": "Yangi TV premiere reel captioned \"Arvoh askar - PREMYERA!\". Gemini answered The Beekeeper (2024), but the film premiered on 2026-11-04, after the model's training. The Uzbek title (\"ghost soldier\"), the plot (a former soldier against a firm seizing his neighbours' land), the reel's poster art and the premiere date match Ghost Soldier. Owner approved this correction on 2026-12-10."
+  },
+  {
+    "url": "https://www.instagram.com/reel/DbtYogholv9/",
+    "id": 1375646,
+    "type": "movie",
+    "title": "Colony",
+    "year": 2026,
+    "confirmedBy": "project owner",
+    "referenceUrl": "https://www.themoviedb.org/movie/1375646",
+    "note": "MEGA KINO reel captioned \"30 Days (2026)\", but that title, plot and hashtags belong to Love Reset (2023), so the caption gets no alias here. Gemini answered The Legend of the Blue Sea (2016), and a user voted it wrong. The clip shows an outbreak in a sealed building: Colony's official TMDB stills show the same teal-lit concourse, bloodied infected and conference lanyards, and the film came out on 2026-05-21, before the reel was posted on 2026-08-06. Owner approved this correction on 2026-12-17."
   }
 ]
