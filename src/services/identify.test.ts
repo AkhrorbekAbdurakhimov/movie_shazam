@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { IdentificationError, identifyFromFrames, sameFallbackWarning } from "./identify.js";
+import { IdentificationError, identifyFromFrames, sameFallbackWarning, secondOpinion } from "./identify.js";
 import { canPublishIdentification } from "./publication.js";
 
 const frame = { base64: "aGVsbG8=", mediaType: "image/jpeg" as const };
@@ -364,6 +364,27 @@ test("provider routing, schema validation, and failure fallback", async (t) => {
         assert.equal(answer.identified, false);
         assert.notEqual(answer.model, FALLBACK);
       } finally { remoteResult = result(0.85); }
+    });
+    await t.test("a second opinion asks the model that did not answer, and never fails the search", async (sub) => {
+      const warnings = sub.mock.method(console, "warn", () => {});
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      geminiStatus = 200; fallbackStatus = 200; remoteResult = result(0.95); fallbackResult = otherFilm;
+      try {
+        calls.length = 0;
+        assert.equal((await secondOpinion([frame], undefined, undefined, 600))?.candidates[0]?.title, "Other film", "the main model answered: ask the fallback");
+        assert.deepEqual(geminiModels(), ["fallback"]);
+        calls.length = 0;
+        assert.equal((await secondOpinion([frame], undefined, FALLBACK, 600))?.candidates[0]?.title, "Example", "the fallback answered: ask the main model");
+        assert.deepEqual(geminiModels(), ["main"]);
+        fallbackStatus = 503;
+        assert.equal(await secondOpinion([frame], undefined, undefined, 600), undefined, "an outage gives no opinion, and no error");
+        assert.ok(warnings.mock.calls.some(call => call.arguments[0] === "No second opinion from Gemini."));
+        process.env.GEMINI_FALLBACK_MODEL = ""; calls.length = 0;
+        assert.equal(await secondOpinion([frame], undefined, undefined, 600), undefined, "no other model is set");
+        assert.equal(calls.length, 0);
+      } finally {
+        fallbackStatus = 200; remoteResult = result(0.85); fallbackResult = result(0.95); process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      }
     });
     await t.test("the pause and retry after a server error stay within the model's limit", async () => {
       process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;

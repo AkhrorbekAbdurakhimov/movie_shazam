@@ -244,6 +244,27 @@ async function identifyGeminiWithFallback(frames: FrameImage[], hint: string | u
   } finally { done.abort(); }
 }
 
+/** A second opinion's time limit: healthy answers took 3–21 s on 2026-12-10. */
+const SECOND_OPINION_TIMEOUT_MS = 25_000;
+
+/**
+ * The other Gemini model's answer for the same frames and hint: the fallback's when the main model
+ * answered, and the main model's when the fallback did. Undefined when no other model is set or it
+ * gives no answer in time. It weighs an answer that the post's own caption contradicts.
+ */
+export async function secondOpinion(frames: FrameImage[], hint: string | undefined, answeredBy: string | undefined,
+  timeoutMs = SECOND_OPINION_TIMEOUT_MS): Promise<Identification | undefined> {
+  const main = config.geminiModel;
+  const fallback = config.geminiFallbackModel;
+  if (!fallback || fallback === main || !config.geminiApiKey) return undefined;
+  const other = answeredBy === fallback ? main : fallback;
+  try { return await identifyGemini(frames, hint, other, timeoutMs); }
+  catch (error) {
+    console.warn("No second opinion from Gemini.", { model: other, reason: failureReason(error) });
+    return undefined;
+  }
+}
+
 /** For the startup log: a fallback that names the main model is never asked, so it backs nothing up. */
 export function sameFallbackWarning(): string | undefined {
   const model = config.geminiModel.trim();

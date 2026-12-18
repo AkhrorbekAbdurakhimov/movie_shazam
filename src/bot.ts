@@ -3,8 +3,8 @@ import { config } from "./config.js";
 import { formatAlternatives, formatCachedAnswer, formatCaptionAttribution, formatMovie, formatOriginalPost, formatSubtitleAttribution, formatWebAttribution } from "./format.js";
 import { isLanguage, LANGUAGE_NAMES, LANGUAGE_PROMPT, LANGUAGES, messages, type Language } from "./i18n.js";
 import { checkRateLimit } from "./ratelimit.js";
-import { IdentificationError, identifyFromFrames, type FrameImage } from "./services/identify.js";
-import { findMedia, getMedia, posterUrl, type MovieDetails } from "./services/tmdb.js";
+import { IdentificationError, identifyFromFrames, secondOpinion, type FrameImage, type Identification } from "./services/identify.js";
+import { findMedia, getMedia, posterUrl, type MediaReference, type MovieDetails } from "./services/tmdb.js";
 import { confirmedMatch } from "./services/confirmed.js";
 import { captionMatch } from "./services/caption-match.js";
 import { canPublishIdentification } from "./services/publication.js";
@@ -209,7 +209,8 @@ async function processMedia(ctx: Context): Promise<void> {
         return;
       }
     }
-    const result = await identifyFromFrames(sceneFrames, evidencePrompt(evidence, userClue || undefined));
+    const hint = evidencePrompt(evidence, userClue || undefined);
+    const result = await identifyFromFrames(sceneFrames, hint);
 
     if (!canPublishIdentification(result)) {
       ledger.recordUncharged(userId, "miss");
@@ -248,13 +249,22 @@ async function processMedia(ctx: Context): Promise<void> {
       return;
     }
     // A caption may name the film with its year when TMDB doesn't know the title. An answer from
-    // years away is another film: show nothing, charge nothing.
+    // years away is usually another film: a film too new for the models gets a look-alike. But
+    // captions are often pasted from other posts, so the answer stands when the other model names
+    // the same film; a look-alike differs from model to model. Otherwise: show nothing, charge nothing.
     const wrongYear = captionYearConflict(platformCaption, movie);
     if (wrongYear) {
-      ledger.recordUncharged(userId, "miss");
-      console.info("Withheld an AI answer from another year than the post names.", { ...wrongYear, tmdb: `${tmdbId.type}/${tmdbId.id}` });
-      await ctx.api.editMessageText(chatId, statusId, `${t.captionYearMismatch(wrongYear.years[0]!)}\n\n${t.noSearchUsed}`);
-      return;
+      const second = await secondOpinion(sceneFrames, hint, result.model);
+      const tmdb = `${tmdbId.type}/${tmdbId.id}`;
+      if (await namesSameFilm(second, tmdbId)) {
+        console.info("Kept an AI answer from another year than the post names: the other model names the same film.",
+          { ...wrongYear, tmdb, models: [result.model, second?.model] });
+      } else {
+        ledger.recordUncharged(userId, "miss");
+        console.info("Withheld an AI answer from another year than the post names.", { ...wrongYear, tmdb, secondOpinion: describeOpinion(second) });
+        await ctx.api.editMessageText(chatId, statusId, `${t.captionYearMismatch(wrongYear.years[0]!)}\n\n${t.noSearchUsed}`);
+        return;
+      }
     }
     const alternatives = rest.filter((c) => c.confidence > 0.2).map((c) => c.title);
     const text = formatMovie(movie, best!.confidence, language, result.tentative) + formatAlternatives(alternatives, language);
@@ -288,6 +298,23 @@ async function processMedia(ctx: Context): Promise<void> {
       )
       .catch(() => {});
   } finally { activeUsers.delete(userId); }
+}
+
+/** Whether a second model's top answer is the same TMDB title, and as sure as an answer shown on its own. */
+async function namesSameFilm(second: Identification | undefined, reference: MediaReference): Promise<boolean> {
+  const top = second?.identified ? second.candidates[0] : undefined;
+  if (!top || top.confidence < Math.max(0.9, config.geminiOnlyMinConfidence)) return false;
+  try {
+    const found = await findMedia(top.title, top.year);
+    return found?.id === reference.id && found.type === reference.type;
+  } catch { return false; } // No TMDB match to compare: the caption's year stands.
+}
+
+/** A second opinion for the log. */
+function describeOpinion(second: Identification | undefined): string {
+  if (!second) return "none";
+  const top = second.identified ? second.candidates[0] : undefined;
+  return top ? `${second.model}: ${top.title} (${top.year}), ${top.confidence}` : `${second.model}: not sure`;
 }
 
 // Return to long polling immediately; admit at most two jobs and one per user.

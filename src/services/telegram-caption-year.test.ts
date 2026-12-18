@@ -9,6 +9,7 @@ import { confirmedMatch } from "./confirmed.js";
 /** What TMDB holds in this test: Colony (2026), and a series that aired in 2016 and 2017. */
 const FILMS: Record<number, { title: string; release_date: string }> = {
   1375646: { title: "Colony", release_date: "2026-05-21" },
+  10731: { title: "The Client", release_date: "1994-07-20" },
 };
 const SERIES: Record<number, { name: string; first_air_date: string; last_air_date: string }> = {
   67018: { name: "The Legend of the Blue Sea", first_air_date: "2016-11-16", last_air_date: "2017-01-25" },
@@ -20,6 +21,10 @@ const EXTRAS = { original_language: "ko", poster_path: null, genres: [], product
  * That reel may get an owner-confirmed answer, answered before any AI step, so the tests send the caption from other links.
  */
 const THIRTY_DAYS = "🎞️ 30 Days (2026)\n\nСюжет: супруги на грани развода теряют память после аварии.\n\n#30days #kdrama";
+/** Like the caption of a reel that showed The Client (1994): a pasted title line over another show's description. */
+const STELS = "Video by kino_maniiya\n🎬 Stels (2025)\nA school romance blossoms after a sudden rain storm. #wheniflytowardsyou";
+/** The fallback model, which also gives the second opinion. */
+const FALLBACK = "fallback-model";
 const frame = { base64: "aGVsbG8=", mediaType: "image/jpeg" as const };
 const t = messages.uz;
 
@@ -35,12 +40,16 @@ test("a post that names its film's year gets no AI answer from years away", asyn
     IDENTIFICATION_PROVIDER: "gemini", GEMINI_API_KEY: "test-key", GEMINI_FALLBACK_MODEL: "", GEMINI_ONLY_MIN_CONFIDENCE: "0.90",
     LOCAL_EVIDENCE_ENABLED: "false", VISION_API_KEY: "", SUBTITLE_INDEX_PATH: path.join(dir, "no-subtitles.json"),
   });
-  /** The title and year Gemini names, at 0.95. */
+  /** The title and year the main Gemini model names, at 0.95. */
   let named = { title: "The Legend of the Blue Sea", year: 2016 };
+  /** What the fallback model names when it is set, at 0.95; undefined: it is not sure. */
+  let namedByFallback: { title: string; year: number } | undefined;
   globalThis.fetch = async input => {
     const url = new URL(String(input));
     if (url.hostname === "generativelanguage.googleapis.com") {
-      const answer = { identified: true, reason_if_unidentified: "", candidates: [{ ...named, confidence: 0.95, evidence: "The setting" }] };
+      const film = url.pathname.includes(FALLBACK) ? namedByFallback : named;
+      const answer = film ? { identified: true, reason_if_unidentified: "", candidates: [{ ...film, confidence: 0.95, evidence: "The setting" }] }
+        : { identified: false, reason_if_unidentified: "Not sure", candidates: [] };
       return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(answer) }] } }] });
     }
     if (url.hostname !== "api.themoviedb.org") throw new Error(`Unexpected request to ${url.hostname}`);
@@ -110,7 +119,7 @@ test("a post that names its film's year gets no AI answer from years away", asyn
       assert.ok(!calls.some(call => call.payload.chat_id === 5001 && /Blue Sea/.test(call.payload.text ?? call.payload.caption ?? "")));
       assert.equal(answerCache.get(link), null, "nothing is kept for the next sender of the link");
       assert.deepEqual(log.mock.calls.map(call => call.arguments), [["Withheld an AI answer from another year than the post names.",
-        { years: [2026], released: "2016-11-16", latest: "2017-01-25", tmdb: "tv/67018" }]]);
+        { years: [2026], released: "2016-11-16", latest: "2017-01-25", tmdb: "tv/67018", secondOpinion: "none" }]]);
     });
 
     await context.test("a film from the year the post names is answered, and uses one search", async () => {
@@ -132,6 +141,37 @@ test("a post that names its film's year gets no AI answer from years away", asyn
       assert.match(text, /^📺 <b>The Legend of the Blue Sea<\/b> \(2016\) · /);
       await settle();
       assert.equal(ledger.allowance(5003).freeLeft, 4);
+    });
+
+    await context.test("a pasted year gives way when the other model names the same film, as with The Client", async (context) => {
+      const log = context.mock.method(console, "info", () => {});
+      process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      caption = STELS;
+      named = namedByFallback = { title: "The Client", year: 1994 };
+      try {
+        const text = await send(5004, "https://www.instagram.com/p/DgClient94a/");
+        assert.match(text, /^🎬 <b>The Client<\/b> \(1994\)\n/);
+        await settle();
+        assert.equal(ledger.allowance(5004).freeLeft, 4, "an answer shown uses a search");
+        const kept = log.mock.calls.find(call => /^Kept an AI answer/.test(String(call.arguments[0])));
+        assert.deepEqual((kept?.arguments[1] as { models?: unknown })?.models, ["gemini-3.6-flash", FALLBACK]);
+      } finally { process.env.GEMINI_FALLBACK_MODEL = ""; namedByFallback = undefined; }
+    });
+
+    await context.test("a second model naming another film keeps the answer held back, as with Colony", async (context) => {
+      const log = context.mock.method(console, "info", () => {});
+      process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      caption = THIRTY_DAYS;
+      named = { title: "The Legend of the Blue Sea", year: 2016 };
+      namedByFallback = { title: "Colony", year: 2026 };
+      try {
+        const text = await send(5005, "https://www.instagram.com/reel/DgYear2026c/");
+        assert.equal(text, `${t.captionYearMismatch(2026)}\n\n${t.noSearchUsed}`);
+        await settle();
+        assert.equal(ledger.allowance(5005).freeLeft, 5);
+        const withheld = log.mock.calls.find(call => /^Withheld an AI answer from another year/.test(String(call.arguments[0])));
+        assert.equal((withheld?.arguments[1] as { secondOpinion?: unknown })?.secondOpinion, `${FALLBACK}: Colony (2026), 0.95`);
+      } finally { process.env.GEMINI_FALLBACK_MODEL = ""; namedByFallback = undefined; }
     });
   } finally {
     clips.prepare = originalPrepare;

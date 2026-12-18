@@ -353,12 +353,20 @@ the Blue Sea, a series that aired in 2016 and 2017.
 
 So when a caption line is a title with a year in brackets, the lines the caption step reads, an
 AI answer must have come out within a year of one of those years; a series fits every year from
-its first episode to its newest. Otherwise the bot replies that the post names another year, and
-no search is used. Years elsewhere in the caption (hashtags, links, @accounts, running text) don't
-count. A caption with a wrong year, such as the year a dub came out, costs a right answer too, at
-no charge. Each withheld answer is logged as "Withheld an AI answer from another year…" with the
-caption's years, the release dates and the TMDB id. The rule is `captionYearConflict` in
-`src/services/premiere.ts`.
+its first episode to its newest. Years elsewhere in the caption (hashtags, links, @accounts,
+running text) don't count. The rule is `captionYearConflict` in `src/services/premiere.ts`.
+
+Captions are often pasted from other posts, though. Another reel's title line said "🎬 Stels
+(2025)" while the rest of its caption described a 2023 Chinese drama, and the clip was The Client
+(1994): the check held back a right answer. The two cases differ in a way the bot can see. Asked
+on their own, both Gemini models named The Client (0.99 and 1.0), while on the Colony reel each
+named a different look-alike (Happiness and Train to Busan). So when the year disagrees, the bot
+asks the other Gemini model too (`secondOpinion` in `src/services/identify.ts`). If that model
+names the same TMDB title, at 0.90 or more, the answer is shown and logged as "Kept an AI answer
+from another year…". Otherwise the bot replies that the post names another year, and no search is
+used; that is logged as "Withheld an AI answer from another year…" with the caption's years, the
+release dates, the TMDB id and the second opinion. The second request costs 1 to 25 seconds, and
+happens only on those searches.
 
 ## Web image search (optional)
 
