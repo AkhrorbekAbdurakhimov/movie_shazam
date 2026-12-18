@@ -68,7 +68,8 @@ Rules:
 /** A recognition failure the user is told about, in their language. */
 export class IdentificationError extends LocalizedError {}
 class GeminiHttpError extends Error {
-  constructor(readonly status: number) { super(`Gemini HTTP ${status}`); }
+  // The API answers 404 for a model name it does not serve: one Google has withdrawn, or a typo.
+  constructor(readonly status: number) { super(`Gemini HTTP ${status}${status === 404 ? ": no such model (retired, or the name is misspelled)" : ""}`); }
 }
 /** The model gave no complete answer within its time limit: it is overloaded or hung. */
 class GeminiTimeoutError extends Error {
@@ -85,9 +86,12 @@ class GeminiConnectionError extends Error {
   }
 }
 const jsonSchema = z.toJSONSchema(IdentificationSchema);
-/** Spent quota and server overload. Other errors mean misconfiguration or bad output. */
-const UNAVAILABLE = [429, 500, 502, 503, 504];
-/** Spent quota, overload, no answer in time, or a broken connection: another model may still answer. */
+/**
+ * Spent quota, server overload, and a model the API does not serve (404), which the other model can
+ * stand in for. Other errors mean misconfiguration or bad output.
+ */
+const UNAVAILABLE = [404, 429, 500, 502, 503, 504];
+/** Spent quota, overload, a missing model, no answer in time, or a broken connection: another model may still answer. */
 function unavailable(error: unknown): boolean {
   return error instanceof GeminiTimeoutError || error instanceof GeminiConnectionError ||
     (error instanceof GeminiHttpError && UNAVAILABLE.includes(error.status));
@@ -217,7 +221,7 @@ function firstAnswer(outcomes: Array<Promise<Outcome>>): Promise<Identification 
  * The main model and the fallback are asked at once: each has its own free-tier quota, and the
  * fallback is a faster model. The main model's answer is used when it comes within its share of
  * the time limit, and so are its abstentions and its errors other than an outage. If it is out of
- * quota, overloaded, cut off or still silent by then, the first answer either model gives is used,
+ * quota, overloaded, withdrawn, cut off or still silent by then, the first answer either model gives is used,
  * so a hung main model costs 30 s rather than the search. Every answer meets the same publication rules.
  */
 async function identifyGeminiWithFallback(frames: FrameImage[], hint: string | undefined, timeoutMs: number): Promise<Identification> {

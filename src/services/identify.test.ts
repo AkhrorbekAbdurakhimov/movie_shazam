@@ -246,6 +246,20 @@ test("provider routing, schema validation, and failure fallback", async (t) => {
       assert.deepEqual(geminiModels(), ["main"]);
       geminiStatus = 200;
     });
+    await t.test("a model the API no longer serves (HTTP 404) hands the search to the other model", async (sub) => {
+      const warnings = sub.mock.method(console, "warn", () => {});
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      geminiStatus = 404; calls.length = 0;
+      try {
+        assert.equal((await identifyFromFrames([frame])).model, FALLBACK, "a retired main model must not fail every search");
+        assert.deepEqual(geminiModels(), ["main", "fallback"], "a missing model is not retried");
+        assert.ok(warnings.mock.calls.some(call => call.arguments[0] === "Gemini model unavailable; using the fallback model." &&
+          /HTTP 404: no such model/.test(JSON.stringify(call.arguments))), "the log names the missing model and the cause");
+        fallbackStatus = 404;
+        await assert.rejects(identifyFromFrames([frame]), (error: unknown) =>
+          error instanceof IdentificationError && /temporarily unavailable/.test(error.message), "with both gone, users get the outage message");
+      } finally { geminiStatus = 200; fallbackStatus = 200; process.env.GEMINI_FALLBACK_MODEL = ""; }
+    });
     await t.test("gemini-only mode can hold answers to a higher bar than the 0.75 floor", async () => {
       process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = "";
       geminiStatus = 200; remoteResult = result(0.85);

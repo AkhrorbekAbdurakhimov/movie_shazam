@@ -140,9 +140,12 @@ while abstaining, is treated as an abstention.
 The bot asks `GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL` (default `gemini-3.5-flash-lite`)
 at the same time. The main model's answer is used when it comes within 30 seconds, and so
 are its abstentions and its errors other than an outage. After HTTP 429, exhausted HTTP
-500/502/503/504 retries, a connection that breaks off before any answer, or 30 seconds with
-no answer, the first answer either model gives is used instead; on 2026-12-17, 3.6 Flash
-gave no answer for 45 seconds at a time while 3.5 Flash-Lite answered in under a second.
+500/502/503/504 retries, HTTP 404, a connection that breaks off before any answer, or 30
+seconds with no answer, the first answer either model gives is used instead; on 2026-12-17,
+3.6 Flash gave no answer for 45 seconds at a time while 3.5 Flash-Lite answered in under a
+second. The API answers 404 for a model name it does not serve: a model Google has withdrawn,
+or a misspelled one. If the main model goes that way, the fallback answers every search, and
+each search logs `Gemini HTTP 404: no such model` with the main model's name.
 Each Gemini model has its own free-tier quota. Asking both adds Flash-Lite's cost to every
 search, about $2 per 1,000 vision requests. A fallback answer must pass the same rules (0.90
 alone, or local agreement), and the result records which model answered. The fallback must name
