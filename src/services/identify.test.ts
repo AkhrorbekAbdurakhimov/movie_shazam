@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { IdentificationError, identifyFromFrames, sameFallbackWarning, secondOpinion } from "./identify.js";
+import { askAgain, IdentificationError, identifyFromFrames, sameFallbackWarning, secondOpinion } from "./identify.js";
 import { canPublishIdentification } from "./publication.js";
 
 const frame = { base64: "aGVsbG8=", mediaType: "image/jpeg" as const };
@@ -399,6 +399,50 @@ test("provider routing, schema validation, and failure fallback", async (t) => {
       } finally {
         fallbackStatus = 200; remoteResult = result(0.85); fallbackResult = result(0.95); process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
       }
+    });
+    await t.test("the answer used brings the other model's along, to confirm it", async (sub) => {
+      sub.mock.method(console, "warn", () => {});
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      geminiStatus = 200; fallbackStatus = 200; remoteResult = result(0.95); fallbackResult = otherFilm;
+      try {
+        const answer = await identifyFromFrames([frame], undefined, 600);
+        assert.equal(answer.candidates[0]?.title, "Example");
+        const other = await answer.otherOpinion;
+        assert.equal(other?.model, FALLBACK);
+        assert.equal(other?.candidates[0]?.title, "Other film", "the fallback's answer is kept, not cancelled");
+        geminiStatus = 429; // The main model is out of quota: the fallback answers, and the main model has nothing to add.
+        const fromFallback = await identifyFromFrames([frame], undefined, 600);
+        assert.equal(fromFallback.model, FALLBACK);
+        assert.equal(await fromFallback.otherOpinion, undefined);
+        geminiStatus = 200; process.env.GEMINI_FALLBACK_MODEL = "";
+        assert.equal((await identifyFromFrames([frame], undefined, 600)).otherOpinion, undefined, "no other model is set");
+      } finally { geminiStatus = 200; remoteResult = result(0.85); fallbackResult = result(0.95); process.env.GEMINI_FALLBACK_MODEL = FALLBACK; }
+    });
+    await t.test("asking again asks the same model, and never fails the search", async (sub) => {
+      const warnings = sub.mock.method(console, "warn", () => {});
+      process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;
+      fallbackStatus = 200; fallbackResult = otherFilm; calls.length = 0;
+      try {
+        assert.equal((await askAgain([frame], undefined, FALLBACK, 600))?.candidates[0]?.title, "Other film");
+        assert.deepEqual(geminiModels(), ["fallback"]);
+        fallbackStatus = 503; calls.length = 0;
+        assert.equal(await askAgain([frame], undefined, FALLBACK, 600), undefined, "an outage gives no answer, and no error");
+        assert.ok(warnings.mock.calls.some(call => call.arguments[0] === "No second opinion from Gemini."));
+        calls.length = 0;
+        assert.equal(await askAgain([frame], undefined, undefined, 600), undefined, "no model to ask");
+        assert.equal(calls.length, 0);
+      } finally { fallbackStatus = 200; fallbackResult = result(0.95); }
+    });
+    await t.test("in hybrid mode, the local model's agreement confirms a weaker Gemini answer", async () => {
+      process.env.IDENTIFICATION_PROVIDER = "hybrid"; process.env.GEMINI_FALLBACK_MODEL = "";
+      geminiStatus = 200; localFails = false; localResult = result(0.85); remoteResult = result(0.85);
+      try {
+        const answer = await identifyFromFrames([frame]);
+        assert.equal(answer.identified, true);
+        assert.ok(answer.confirmedBy, "the local model is named as the second answer");
+        remoteResult = result(0.95);
+        assert.equal((await identifyFromFrames([frame])).confirmedBy, undefined, "a sure Gemini answer is confirmed by Gemini instead");
+      } finally { remoteResult = result(0.85); process.env.GEMINI_FALLBACK_MODEL = FALLBACK; }
     });
     await t.test("the pause and retry after a server error stay within the model's limit", async () => {
       process.env.IDENTIFICATION_PROVIDER = "gemini"; process.env.GEMINI_FALLBACK_MODEL = FALLBACK;

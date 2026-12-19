@@ -16,8 +16,9 @@ screenshot / video / link
   4. web image search (optional)         ├─→ strict TMDB check → reply
   5. local OCR + Whisper → subtitles     │
   6. Ollama + Gemini, at the same time  ─┘
-     (frames cropped to the film; Gemini answers independently;
-      a film over a year old is withheld when the post calls the clip new)
+     (frames cropped to the film; Gemini answers independently and is shown
+      only when a second answer names the same film; a film over a year old
+      is withheld when the post calls the clip new)
 ```
 
 The first step that finds a title wins, and each reply says which source it came from.
@@ -32,7 +33,9 @@ years away (see [New releases](#new-releases)).
 There is no scene database. Identification leans on a vision model that already
 knows films, rather than an index of frames you would have to build and host.
 The model is asked to report its own confidence, and answers below 0.75 are
-withheld rather than presented as matches.
+withheld rather than presented as matches. That confidence is the model's own guess, so an
+AI answer is also shown only when a second answer names the same film (see
+[Confirmed AI answers](#confirmed-ai-answers)).
 
 ## Setup
 
@@ -147,7 +150,8 @@ second. The API answers 404 for a model name it does not serve: a model Google h
 or a misspelled one. If the main model goes that way, the fallback answers every search, and
 each search logs `Gemini HTTP 404: no such model` with the main model's name.
 Each Gemini model has its own free-tier quota. Asking both adds Flash-Lite's cost to every
-search, about $2 per 1,000 vision requests. A fallback answer must pass the same rules (0.90
+search, about $2 per 1,000 vision requests, and the answer not used is the second answer that
+confirms the other (see [Confirmed AI answers](#confirmed-ai-answers)). A fallback answer must pass the same rules (0.90
 alone, or local agreement), and the result records which model answered. The fallback must name
 a different model: one equal to `GEMINI_MODEL` is never asked, and startup logs a
 warning. Don't use `gemini-3.5-flash`, the earlier default: Google retired it and sends
@@ -318,6 +322,37 @@ searches are sold.
 - If a card can't be recorded, it is sent without buttons: votes never hold up an answer. A tap
   on a card the database doesn't have, as after restoring an older backup, records nothing.
 
+## Confirmed AI answers
+
+A model's confidence is its own guess. On 2026-12-19, two kino reels showed films neither
+Gemini model knew: a CGI drone battle, and a low-budget film with a Belgian Malinois. Over four
+tries, Gemini 3 Flash named four different famous films for each, always at 0.95 to 1.0 (for
+the drone reel: Captain America: Civil War, Club Zero, Hobbs & Shaw, The Outpost), and the bot
+showed its first guesses as answers. Gemini 3.5 Flash-Lite said it was not sure every time.
+
+So an AI answer is shown only when a second answer names the same TMDB title, at 0.90 or more
+(`confirmAnswer` in `src/services/confirm.ts`):
+
+1. Both Gemini models are asked at once, so the other model's answer is already there. If it
+   names the same film, the answer is shown at once.
+2. If the other model is not sure, or gave no answer, the model that answered is asked once more.
+   Gemini samples its answers, so a film it knows comes back while a guess changes. If it names
+   the same film again, the answer is shown, logged as "Confirmed an AI answer by asking its
+   model again". That costs one more request and a few seconds.
+3. If the other model names another film just as surely, the answer is not shown, and the first
+   model is not asked again: a model can repeat a look-alike.
+
+Otherwise the bot replies that it couldn't identify the clip reliably, and no search is used.
+The log line "Withheld an AI answer that no second answer confirms" names the answer, the other
+model's answer and the second try. Without `GEMINI_FALLBACK_MODEL`, the main model must name the
+film twice; in hybrid mode, the local model naming the same film is the second answer.
+
+Tried on the bot's earlier AI answers, both models agreed on Spider-Man: No Way Home (voted 👍),
+Bridge to Terabithia and The Client. Gemini 3 Flash named The Boy in the Striped Pyjamas on both
+of its tries while Flash-Lite was not sure, so it should pass the second try. All three answers
+users had found wrong would have been held back, and so would two more for which Gemini 3 Flash
+now names other films (Lou and Gifted Hands).
+
 ## New releases
 
 Vision models know only the films released before they were trained. Shown a clip from a
@@ -363,13 +398,13 @@ Captions are often pasted from other posts, though. Another reel's title line sa
 (2025)" while the rest of its caption described a 2023 Chinese drama, and the clip was The Client
 (1994): the check held back a right answer. The two cases differ in a way the bot can see. Asked
 on their own, both Gemini models named The Client (0.99 and 1.0), while on the Colony reel each
-named a different look-alike (Happiness and Train to Busan). So when the year disagrees, the bot
-asks the other Gemini model too (`secondOpinion` in `src/services/identify.ts`). If that model
-names the same TMDB title, at 0.90 or more, the answer is shown and logged as "Kept an AI answer
-from another year…". Otherwise the bot replies that the post names another year, and no search is
-used; that is logged as "Withheld an AI answer from another year…" with the caption's years, the
-release dates, the TMDB id and the second opinion. The second request costs 1 to 25 seconds, and
-happens only on those searches.
+named a different look-alike (Happiness and Train to Busan). So when the year disagrees, only the
+other Gemini model can [confirm the answer](#confirmed-ai-answers); the same model is not asked
+again, since it can repeat a look-alike. If the other model names the same TMDB title, at 0.90 or
+more, the answer is shown and logged as "Kept an AI answer from another year…". Otherwise the bot
+replies that the post names another year, and no search is used; that is logged as "Withheld an
+AI answer from another year…" with the caption's years, the release dates, the TMDB id and the
+second opinion. Both models are asked at once, so this costs no extra request.
 
 ## Web image search (optional)
 

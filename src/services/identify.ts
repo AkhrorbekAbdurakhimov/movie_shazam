@@ -35,6 +35,13 @@ export type Identification = z.infer<typeof IdentificationSchema> & {
   tentative?: boolean;
   /** The model that produced the answer, so evaluations record when a fallback answered. */
   model?: string;
+  /**
+   * The other Gemini model's answer to the same request, when both were asked at once. Set by routing
+   * code only: an AI answer is shown once a second answer names the same film (see confirm.ts).
+   */
+  otherOpinion?: Promise<Identification | undefined>;
+  /** In hybrid mode, the local model that named the same film: the second answer is already given. */
+  confirmedBy?: string;
 };
 
 export interface FrameImage {
@@ -223,50 +230,72 @@ function firstAnswer(outcomes: Array<Promise<Outcome>>): Promise<Identification 
  * the time limit, and so are its abstentions and its errors other than an outage. If it is out of
  * quota, overloaded, withdrawn, cut off or still silent by then, the first answer either model gives is used,
  * so a hung main model costs 30 s rather than the search. Every answer meets the same publication rules.
+ * The other model's answer comes along as `otherOpinion`, so the bot can check that both name the same film.
  */
 async function identifyGeminiWithFallback(frames: FrameImage[], hint: string | undefined, timeoutMs: number): Promise<Identification> {
   const model = config.geminiModel;
   const fallback = config.geminiFallbackModel;
   if (!fallback || fallback === model) return identifyGemini(frames, hint, model, timeoutMs);
-  const done = new AbortController(); // Ends whichever request is still running once there is a result.
+  const done = new AbortController(); // Ends both requests when there is no answer to confirm.
   const main = outcome(identifyGemini(frames, hint, model, timeoutMs, done.signal));
   const backup = outcome(identifyGemini(frames, hint, fallback, timeoutMs, done.signal));
+  let confirming = false;
+  /** The answer, with the other model's to confirm it: that request is left to finish within its own limit. */
+  const withOther = (answer: Identification, other: Promise<Outcome>): Identification => {
+    confirming = true;
+    return { ...answer, otherOpinion: other.then(result => (result.ok ? result.value : undefined)) };
+  };
   const preferredMs = Math.round(timeoutMs * MAIN_MODEL_SHARE);
   try {
     const early = await within(main, preferredMs);
-    if (early?.ok) return early.value;
+    if (early?.ok) return withOther(early.value, backup);
     if (early && !unavailable(early.error)) throw early.error;
     console.warn("Gemini model unavailable; using the fallback model.",
       { model, reason: early ? failureReason(early.error) : `no answer within ${preferredMs / 1000} s`, fallback });
     const answer = await firstAnswer(early ? [backup] : [main, backup]);
-    if (answer) return answer;
+    if (answer) return withOther(answer, answer.model === fallback ? main : backup);
     const second = await backup;
     if (!second.ok) console.warn("Gemini fallback model failed too.", { model: fallback, reason: failureReason(second.error) });
     const first = early ?? await main;
     if (first.ok) return first.value;
     throw first.error; // Treat it as the main model's outage, as before both were asked at once.
-  } finally { done.abort(); }
+  } finally { if (!confirming) done.abort(); }
 }
 
-/** A second opinion's time limit: healthy answers took 3–21 s on 2026-12-10. */
+/** A second answer's time limit: healthy answers took 3–21 s on 2026-12-10. */
 const SECOND_OPINION_TIMEOUT_MS = 25_000;
+
+/** One model's answer for frames that already have one: undefined when it gives none in time, never an error. */
+async function anotherAnswer(model: string, frames: FrameImage[], hint: string | undefined, timeoutMs: number): Promise<Identification | undefined> {
+  if (!config.geminiApiKey) return undefined;
+  try { return await identifyGemini(frames, hint, model, timeoutMs); }
+  catch (error) {
+    console.warn("No second opinion from Gemini.", { model, reason: failureReason(error) });
+    return undefined;
+  }
+}
 
 /**
  * The other Gemini model's answer for the same frames and hint: the fallback's when the main model
  * answered, and the main model's when the fallback did. Undefined when no other model is set or it
- * gives no answer in time. It weighs an answer that the post's own caption contradicts.
+ * gives no answer in time. For an answer that came without the other model's `otherOpinion`.
  */
 export async function secondOpinion(frames: FrameImage[], hint: string | undefined, answeredBy: string | undefined,
   timeoutMs = SECOND_OPINION_TIMEOUT_MS): Promise<Identification | undefined> {
   const main = config.geminiModel;
   const fallback = config.geminiFallbackModel;
-  if (!fallback || fallback === main || !config.geminiApiKey) return undefined;
-  const other = answeredBy === fallback ? main : fallback;
-  try { return await identifyGemini(frames, hint, other, timeoutMs); }
-  catch (error) {
-    console.warn("No second opinion from Gemini.", { model: other, reason: failureReason(error) });
-    return undefined;
-  }
+  if (!fallback || fallback === main) return undefined;
+  return anotherAnswer(answeredBy === fallback ? main : fallback, frames, hint, timeoutMs);
+}
+
+/**
+ * The same model's answer once more. Gemini samples its answers, so a film it knows comes back on a
+ * second try, while its guess at a clip it doesn't know changes: on 2026-12-19 Gemini 3 Flash named
+ * four different films for each of two reels, each at 0.95 or more. Undefined without a model to ask.
+ */
+export async function askAgain(frames: FrameImage[], hint: string | undefined, model: string | undefined,
+  timeoutMs = SECOND_OPINION_TIMEOUT_MS): Promise<Identification | undefined> {
+  return model ? anotherAnswer(model, frames, hint, timeoutMs) : undefined;
 }
 
 /** For the startup log: a fallback that names the main model is never asked, so it backs nothing up. */
@@ -332,7 +361,8 @@ export async function identifyFromFrames(frames: FrameImage[], hint?: string, ge
     if (!local?.identified || !a || normalise(a.title) !== normalise(b.title) || (a.year && b.year && Math.abs(a.year - b.year) > 1)) {
       return unidentified("The Gemini candidate is uncertain and lacks supporting agreement.");
     }
-    return remote;
+    // The local model named the same film: that is the second answer an AI answer needs.
+    return { ...remote, confirmedBy: local.model ?? "local model" };
   }
   catch (error) {
     console.warn("Gemini verification unavailable", { reason: failureReason(error) });
